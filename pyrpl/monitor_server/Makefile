@@ -8,8 +8,10 @@ all: clean monitor_server monitor_server_0.95
 monitor_server:  # for version 0.92
 	source $(VIVADO_PATH) && arm-xilinx-linux-gnueabi-gcc -o monitor_server $(SOURCE_FILE)
 
+# static hard-float build: runs on every OS version, whatever its glibc
+# (on Windows use make_monitor_server.bat)
 monitor_server_0.95:
-	source $(VIVADO_PATH) && arm-linux-gnueabihf-gcc -o monitor_server_0.95 $(SOURCE_FILE)
+	source $(VIVADO_PATH) && arm-linux-gnueabihf-gcc -std=gnu99 -O2 -Wall -Wextra -static -o monitor_server_0.95 $(SOURCE_FILE)
 
 clean: 
 	rm -f monitor_server_*
