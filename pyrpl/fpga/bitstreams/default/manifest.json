@@ -75,9 +75,15 @@
     "iir_stages": 8,
     "pid_input_filter_stages": 0
   },
-  "bitstream": {
-    "filename": "red_pitaya.bin",
-    "sha256": "24f1a0f1a885220252704bcec3a4da3b8885804030ac545730c8e6b184589320"
+  "bitstreams": {
+    "z7010": {
+      "filename": "red_pitaya.bin",
+      "sha256": "24f1a0f1a885220252704bcec3a4da3b8885804030ac545730c8e6b184589320"
+    },
+    "z7020": {
+      "filename": "red_pitaya_z7020.bin",
+      "sha256": "2ffc60dc463f04a49c353e0a94433940255c01c18e1a7dc4363c9f0e530bd695"
+    }
   },
   "dtbo": {
     "filename": "red_pitaya.dtbo",
