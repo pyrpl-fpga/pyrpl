@@ -255,12 +255,15 @@ class TestNA(TestPyrpl):
         self.na.pause()
         sleep(0.05)
         assert self.na.iq.amplitude == 0
+        assert self.na.iq.output_direct == "off"  # a paused NA leaves out1 free
         self.na.continuous()
         sleep(0.05)
         assert self.na.iq.amplitude != 0
+        assert self.na.iq.output_direct == "out1"
         self.na.stop()
         sleep(0.05)
         assert self.na.iq.amplitude == 0
+        assert self.na.iq.output_direct == "off"
 
     def test_iq_autosave_active(self, setup_na):
         """
@@ -330,3 +333,4 @@ class TestNA(TestPyrpl):
         )
         self.na.single()
         assert self.na.iq.amplitude == 0
+        assert self.na.iq.output_direct == "off"

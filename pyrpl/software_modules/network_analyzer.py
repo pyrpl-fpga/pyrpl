@@ -22,6 +22,7 @@ from ..hardware_modules import InputSelectProperty, all_output_directs
 from ..hardware_modules.iq import Iq
 from ..modules import SignalModule
 from ..widgets.module_widgets import NaWidget
+from .module_managers import InsufficientResourceError
 
 
 class NaAcBandwidth(FilterProperty):
@@ -441,6 +442,12 @@ class NetworkAnalyzer(AcquisitionModule, SignalModule):
         #        x = self._data_x if not self.is_zero_span() else  \
         #                                        self.start_freq*np.ones(self.points)
 
+        # the spectrum analyzer may have borrowed the IQ module (see
+        # SpectrumAnalyzer._reserve_iq)
+        if self.iq.owner not in (None, self.name):
+            raise InsufficientResourceError(
+                f"The network analyzer cannot start: {self.iq.name} is used by {self.iq.owner}."
+            )
         self.iq.amplitude = 0  # Set the amplitude at 0 before anything else to avoid glitch
         if self.auto_bandwidth:
             self._current_bandwidth = self.auto_rbw_value(
@@ -501,9 +508,16 @@ class NetworkAnalyzer(AcquisitionModule, SignalModule):
 
     def _stop_acquisition(self):
         """
-        Stop the iq.
+        Stop the iq, and disconnect it from the analog outputs: a stopped or
+        paused network analyzer must not hold out1/out2.
         """
         self.iq.amplitude = 0
+        self.iq.output_direct = "off"
+
+    def _resume_excitation(self):
+        """Reconnect and restart the excitation after a pause."""
+        self.iq.output_direct = self.output_direct
+        self.iq.amplitude = self.amplitude
 
     def _data_ready(self):
         return self._remaining_time() <= 0
@@ -519,7 +533,7 @@ class NetworkAnalyzer(AcquisitionModule, SignalModule):
         if self.current_point == 0:
             self._start_trace_acquisition()
         else:
-            self.iq.amplitude = self.amplitude  # go from pause to resume
+            self._resume_excitation()  # go from pause to resume
         while self.current_point < self.points:
             if self._last_time_benchmark is not None:
                 new_time = timeit.default_timer()
@@ -527,7 +541,7 @@ class NetworkAnalyzer(AcquisitionModule, SignalModule):
             self._last_time_benchmark = timeit.default_timer()
             if self.running_state in ["paused_continuous", "paused_single"]:
                 await self._resume_event.wait()
-                self.iq.amplitude = self.amplitude
+                self._resume_excitation()
             y, amp = await self._point_async(self.current_point, min_delay_ms)
             if self.is_zero_span():
                 now = timeit.default_timer()
@@ -631,6 +645,7 @@ class NetworkAnalyzer(AcquisitionModule, SignalModule):
 
     def _free_up_resources(self):
         self.iq.amplitude = 0
+        self.iq.output_direct = "off"
 
     @property
     def last_valid_point(self):

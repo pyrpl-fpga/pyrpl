@@ -56,7 +56,19 @@ class Stage(LockboxModule):
 
     setpoint = FloatProperty(default=0, min=-1e6, max=1e6, increment=0.1, call_setup=True)
 
-    gain_factor = FloatProperty(default=1.0, min=-1e6, max=1e6, increment=0.1, call_setup=True)
+    gain_factor = FloatProperty(
+        default=1.0,
+        min=-1e6,
+        max=1e6,
+        increment=0.1,
+        call_setup=True,
+        doc="Premultiplier of the output gains in this stage. Sign convention, "
+        "kept for compatibility with existing configurations: the Red Pitaya "
+        "PID computes error = input - setpoint, which the lockbox does not "
+        "compensate. If the outputs' dc_gain and the input calibration "
+        "describe the system with the correct signs, a stage needs a "
+        "negative gain_factor to give negative feedback.",
+    )
 
     function_call = StringProperty(default="", call_setup=True)
 
@@ -114,7 +126,7 @@ class Stage(LockboxModule):
         # to be sure that all offsets are reset before starting lock
         for output in self.lockbox.outputs:
             setting = self.outputs[output.name]
-            if setting.lock_on:
+            if setting.lock_on is True:  # 'ignore' leaves the output as it is
                 output.lock(
                     input=self.input,
                     setpoint=self.setpoint,
@@ -152,12 +164,19 @@ class Stage(LockboxModule):
         if self.lockbox.sequence[-1] == self:
             self.lockbox.current_state = "lock_on"
 
+    def _update_lock(self):
+        """Apply the input, setpoint and gain factor of this stage to the locked
+        outputs, without resetting their offsets or restarting the sequence."""
+        for output in self.lockbox.outputs:
+            if self.outputs[output.name].lock_on is True:
+                output.lock(input=self.input, setpoint=self.setpoint, gain_factor=self.gain_factor)
+
     def _setup(self):
         # the first test is needed to avoid startup problems
         if hasattr(self.lockbox, "_sequence"):
             if self.lockbox.current_state == self.name:
                 # enable a stage if its parameters have changed
                 self.execute_async()
-            # synchronize (active) final_stage with the last stage of sequence
-            elif self.lockbox.current_state == "lock" and self == self.parent[-1]:
-                self.lockbox.final_stage = self.setup_attributes
+            elif self.lockbox.current_state == "lock_on" and self is self.parent[-1]:
+                # locked in the final stage: update the lock in place
+                self._update_lock()

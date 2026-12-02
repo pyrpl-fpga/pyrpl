@@ -120,6 +120,7 @@ from ..attributes import BoolProperty, FilterProperty, FrequencyProperty, Select
 from ..hardware_modules import Scope
 from ..hardware_modules.dsp import InputSelectProperty, all_inputs
 from ..widgets.module_widgets import SpecAnWidget
+from .module_managers import InsufficientResourceError
 
 # import scipy.signal as sig
 # import scipy.fftpack as fft
@@ -417,11 +418,47 @@ class SpectrumAnalyzer(AcquisitionModule):
 
     @property
     def iq(self):
-        if not hasattr(self, "_iq"):
-            self._iq = self.pyrpl.rp.iq2  # can't use the normal pop
-            # mechanism because we specifically want the customized iq2
-            self._iq.owner = self.name
-        return self._iq
+        """iq2, the only IQ module with the second quadrature output (iq2_2)
+        and the 4th-order filter of the IQ mode. It is reserved only while the
+        spectrum analyzer acquires in IQ mode (see _reserve_iq)."""
+        return self.pyrpl.rp.iq2
+
+    _iq_lender = None  # owner of iq2 before the spectrum analyzer borrowed it
+
+    def _reserve_iq(self):
+        """Reserve iq2 for the IQ mode. The network analyzer keeps iq2 from
+        startup: it is borrowed while the network analyzer is stopped, and
+        given back at the end of the acquisition. Raises
+        InsufficientResourceError if iq2 is in use."""
+        iq = self.iq
+        if iq.owner in (None, self.name):
+            iq.owner = self.name
+            return
+        networkanalyzer = getattr(self.pyrpl, "networkanalyzer", None)
+        if (
+            networkanalyzer is not None
+            and iq.owner == networkanalyzer.name
+            and networkanalyzer.running_state == "stopped"
+        ):
+            self._iq_lender = iq.owner
+            iq.owner = self.name
+            return
+        raise InsufficientResourceError(
+            f"The IQ mode of the spectrum analyzer needs iq2, which {iq.owner} uses."
+        )
+
+    def _release_iq(self):
+        """Give iq2 back, switched off, to the module it was borrowed from."""
+        iq = self.iq
+        if iq.owner != self.name:
+            return
+        iq.amplitude = 0
+        iq.output_direct = "off"
+        lender, self._iq_lender = self._iq_lender, None
+        if lender is None:
+            iq.free()
+        else:
+            iq.owner = lender  # it sets the module up again at its next start
 
     iq_quadraturesignal = "iq2_2"
 
@@ -618,6 +655,7 @@ class SpectrumAnalyzer(AcquisitionModule):
 
     def _free_up_resources(self):
         self.scope.free()
+        self._release_iq()
 
     def _prepare_averaging(self):
         super()._prepare_averaging()
@@ -708,6 +746,7 @@ class SpectrumAnalyzer(AcquisitionModule):
         if not self.baseband:
             # raise NotImplementedError("iq mode is not supported in the "
             #                          "current release of Pyrpl.")
+            self._reserve_iq()
             self.iq.setup(
                 input=self.input,
                 trigger_source="immediately",

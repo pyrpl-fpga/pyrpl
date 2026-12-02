@@ -287,6 +287,59 @@ def require_fpga_capabilities(request):
         )
 
 
+# output_direct values that connect a module to a DAC output
+_DRIVING_OUTPUT = ("out1", "out2", "both")
+
+
+def _modules_driving_outputs(rp):
+    """Return {module name: (output_direct, owner)} for the modules driving out1 or out2."""
+    driving = {}
+    for name, module in rp.modules.items():
+        if getattr(type(module), "output_direct", None) is None:
+            continue
+        output_direct = module.output_direct
+        if output_direct in _DRIVING_OUTPUT:
+            driving[name] = (output_direct, module.owner)
+    return driving
+
+
+def _uses_hardware_session(request):
+    """True if a test collected under request.node (class or module) uses the board."""
+    return any(
+        "hardware_session" in item.fixturenames and item.get_closest_marker("skip") is None
+        for item in request.session.items
+        if request.node in item.listchain()
+    )
+
+
+@pytest.fixture(scope="class", autouse=True)
+def analog_outputs_left_off(request):
+    """After each test class (or module of test functions), no module may still
+    drive out1 or out2: the next tests would see its signal added to theirs.
+    Such a module is switched off, and the class fails. This includes modules
+    reserved by software modules (a lockbox output, the network analyzer):
+    they connect their modules only while they use them.
+
+    Checked per class rather than per test to keep the register reads cheap on
+    a remote board; the class fixtures are torn down before this check."""
+    if not _uses_hardware_session(request):
+        yield
+        return
+    rp = request.getfixturevalue("hardware_session").rp
+    yield
+    leaks = _modules_driving_outputs(rp)
+    if leaks:
+        for name in leaks:
+            getattr(rp, name).output_direct = "off"
+        pytest.fail(
+            f"{request.node.nodeid} left modules driving the analog outputs: "
+            + ", ".join(
+                f"{name}->{output} (owner {owner})" for name, (output, owner) in leaks.items()
+            )
+            + ". Each test must switch off the outputs it uses."
+        )
+
+
 def _check_session(read_time, write_time, pyrpl, require_full_pyrpl):
     """Hardware sanity check, run once when the session is created."""
     logger.info("Running session sanity checks...")

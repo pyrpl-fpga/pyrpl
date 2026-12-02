@@ -50,7 +50,9 @@ class TestAttributeWidgets(TestPyrpl):
     def assert_spin_box(self, mod, widget, name, aw):
         print(f"Testing spinbox widget for {mod.name}.{name}...")
         # make sure the module is not reserved by some other module
-        # (as this would disable the key press response)
+        # (as this would disable the key press response); it is given back
+        # to its owner at the end, which may still be using it
+        owner = mod.owner
         mod.free()
         APP.processEvents()
         # save original value for later
@@ -100,3 +102,5 @@ class TestAttributeWidgets(TestPyrpl):
             setattr(mod, name, original_m_value)
             if original_i is not None:
                 mod.i = original_i
+            if owner is not None:
+                mod.owner = owner

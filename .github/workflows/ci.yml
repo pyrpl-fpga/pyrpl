@@ -149,10 +149,12 @@ jobs:
               pyrpl/test/test_hardware_modules/test_cordic.py
               pyrpl/test/test_registers.py
           - profile: cordic_vco
+            # the lockbox locks a cavity simulated with the VCO of the IQ modules
             tests: >-
               pyrpl/test/test_hardware_modules/test_cordic.py
               pyrpl/test/test_hardware_modules/test_pid_na_iq.py
               pyrpl/test/test_registers.py
+              pyrpl/test/test_lockbox.py::TestFabryPerotSimulator
           - profile: iir32
             tests: >-
               pyrpl/test/test_hardware_modules/test_na_iir_pytest.py

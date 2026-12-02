@@ -48,7 +48,15 @@ class TestInput(TestPyrpl):
         assert self.lockbox.sequence[0].input == "port2", self.lockbox.sequence[0].input
         self.lockbox.sequence[0].input = self.lockbox.inputs.port1
         assert self.lockbox.sequence[0].input == "port1", self.lockbox.sequence[0].input
-        self.pyrpl.rp.pid0.input = self.lockbox.inputs.port2
-        assert self.pyrpl.rp.pid0.input == "lockbox.inputs.port2", self.pyrpl.rp.pid0.input
-        self.pyrpl.rp.pid0.input = self.lockbox.sequence[0].input
-        assert self.pyrpl.rp.pid0.input == "lockbox.inputs.port1", self.pyrpl.rp.pid0.input
+        pid0 = self.pyrpl.rp.pid0
+        original_input = pid0.input
+        try:
+            pid0.input = self.lockbox.inputs.port2
+            assert pid0.input == "lockbox.inputs.port2", pid0.input
+            pid0.input = self.lockbox.sequence[0].input
+            assert pid0.input == "lockbox.inputs.port1", pid0.input
+        finally:
+            # 'lockbox.inputs.port1' is only an option while the lockbox is an
+            # Interferometer: leaving it in the saved state of pid0 breaks every
+            # later reload of pid0 once another test changes the lockbox class
+            pid0.input = original_input
