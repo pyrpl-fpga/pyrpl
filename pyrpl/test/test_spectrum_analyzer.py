@@ -30,6 +30,7 @@ class TestSpectrumAnalyzer(TestPyrpl):
         yield
 
         self.sa.stop()
+        self.sa.correct_decimation = True
         self.r.scope.stop()
         with contextlib.suppress(AttributeError, RuntimeError, OSError, ValueError):
             self.asg.setup(amplitude=0, output_direct="off")
@@ -151,21 +152,37 @@ class TestSpectrumAnalyzer(TestPyrpl):
     # not filtered white noise: it is left out of the comparison.
     WHITE_NOISE_MIN_FREQUENCY = 4e3
 
+    @staticmethod
+    def _asg_noise_variance(asg):
+        """Variance of the noise an ASG generates with waveform="noise".
+
+        Its samples are drawn at random from the ASG buffer, so their variance
+        is that of the buffer, not asg.amplitude**2: the buffer holds a finite
+        number of Gaussian samples and is clipped at +-1 V (about 2 % less
+        variance at amplitude=0.4). The mean of the buffer goes to the DC bin."""
+        return float(np.var(asg.data))
+
     def _filtered_white_noise_calibration(self, frequency_indices):
         """
-        Make sure a white noise results in a flat spectrum, with a PSD equal to
-        <V^2> when integrated from 0 Hz to Nyquist frequency. To make sure
-        no aliasing problem occurs, a narrowbandpass filter is used.
-        The test cannot be perfomed for the largest bandwidth because then the
-        transfer function correction for the scope decimation should not be
-        applied for internal signals (however, the sinc correction is
-        applied in practice).
+        Make sure a white noise filtered by a band-pass gives the expected
+        PSD: the peak of the band-pass output PSD equals the input PSD,
+        <V^2> / (62.5 MHz). The band-pass keeps the noise within the band, so
+        that the scope decimation correction applies to it; this checks the
+        correction for noise. Test_white_noise_psd_without_decimation_correction
+        checks the PSD of unfiltered white noise.
 
-        The bandpass filter is centred on the points frequency_indices of 5
+        The band-pass filter is centred on the points frequency_indices of 5
         frequencies evenly spaced from 10 bandwidths to Nyquist minus 10
         bandwidths.
+
+        The fitted amplitude is a statistical estimate: with a 5 kHz band-pass
+        and 100 averages it scatters by about 5 % from run to run, so that a
+        10 % tolerance failed about once in three runs. The 50 kHz band-pass
+        (38.9 kHz once rounded) holds ten times more independent frequency
+        bins, and the scatter is about 2 %.
         """
         self.asg.setup(amplitude=0.4, waveform="noise", trigger_source="high")
+        expected_variance = self._asg_noise_variance(self.asg)
 
         self.iq.setup(
             input=self.asg,
@@ -173,7 +190,7 @@ class TestSpectrumAnalyzer(TestPyrpl):
             gain=1.0,
             amplitude=0,
             quadrature_factor=0,
-            bandwidth=5e3,
+            bandwidth=50e3,
             frequency=1e5,
             output_signal="output_direct",
         )
@@ -227,20 +244,21 @@ class TestSpectrumAnalyzer(TestPyrpl):
 
             calibrated_variance = fitted_amplitude * noise_nyquist_frequency
             relative_calibration_error = (
-                abs(calibrated_variance - self.asg.amplitude**2) / self.asg.amplitude**2
+                abs(calibrated_variance - expected_variance) / expected_variance
             )
             assert relative_calibration_error < 0.1, (
                 self.iq.frequency,
                 calibrated_variance,
-                self.asg.amplitude**2,
+                expected_variance,
             )
             assert relative_fit_rms < 0.30, relative_fit_rms
 
     def test_filtered_white_noise_psd_calibration(self):
         """White-noise PSD calibration up to a quarter of the span.
 
-        There the scope decimation correction (a sinc) stays small and the
-        calibration error is about 1 %."""
+        There the scope decimation correction (a sinc) stays small; the
+        calibration error is about 1 % on average, with a scatter of about
+        2 %."""
         self._filtered_white_noise_calibration(frequency_indices=[0, 1, 2])
 
     @pytest.mark.xfail(
@@ -252,6 +270,50 @@ class TestSpectrumAnalyzer(TestPyrpl):
     def test_filtered_white_noise_psd_calibration_near_nyquist(self):
         """White-noise PSD calibration between a quarter of the span and Nyquist."""
         self._filtered_white_noise_calibration(frequency_indices=[3, 4])
+
+    @pytest.mark.parametrize("span", [2e5, 2e6, 20e6])
+    def test_white_noise_psd_without_decimation_correction(self, span):
+        """
+        Unfiltered white noise gives a flat PSD equal to <V^2> / (62.5 MHz).
+
+        Below 125 MS/s the scope averages blocks of samples before decimating.
+        For white noise the averaged samples are independent, so the decimated
+        spectrum is flat: the decimation correction (a sinc) must be switched
+        off with correct_decimation=False, or the noise would rise towards
+        Nyquist (about 2.2 times in power near Nyquist). Averaging over the
+        whole band checks the normalization of the noise spectrum (window,
+        rbw) to better than 1 %; each tenth of the band is checked for
+        flatness.
+        """
+        self.asg.setup(amplitude=0.4, waveform="noise", trigger_source="high")
+        expected_psd = self._asg_noise_variance(self.asg) / (125e6 / 2)
+        self.sa.setup(
+            baseband=True,
+            input1_baseband=self.asg,
+            span=span,
+            trace_average=20,
+            window="gaussian",
+            correct_decimation=False,
+        )
+        self.sa.stop()
+        assert self.sa._scope_decimation() > 1
+
+        in1 = self.sa.single()[0]
+        psd = self.sa.data_to_unit(in1, "Vrms^2/Hz", self.sa.rbw) / expected_psd
+        x = self.sa.data_x
+        nyquist = self.sa.span / 2
+
+        def band(low, high):
+            selected = (x >= max(low * nyquist, self.WHITE_NOISE_MIN_FREQUENCY)) & (
+                x < high * nyquist
+            )
+            return float(np.mean(psd[selected]))
+
+        # the first and last 2 % hold the DC offset and the folding at Nyquist
+        whole_band = band(0.02, 0.98)
+        assert whole_band == pytest.approx(1, abs=0.03), (self.sa.span, whole_band)
+        bands = [band(low, min(low + 0.1, 0.98)) for low in np.arange(0.0, 0.95, 0.1)]
+        assert np.allclose(bands, 1, atol=0.08), (self.sa.span, np.round(bands, 3))
 
     def test_iq_transfer_from_white_noise_cross_spectrum(self):
         """
