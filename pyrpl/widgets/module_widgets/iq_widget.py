@@ -60,6 +60,34 @@ represented in the schematic)::
 
   output_signal='pfd'
 
+In the ``cordic`` and ``cordic_vco`` FPGA profiles, IQ0 and IQ1 have a CORDIC
+phase detector instead: it outputs the phase ``atan2(Q, I)`` of the
+demodulated quadratures, in turns, which is also read with ``cordic_phase``::
+
+  output_signal='cordic'
+
+
+Voltage-controlled oscillator
+-----------------------------
+
+In the ``cordic_vco`` FPGA profile, any DSP signal can tune the frequency of
+the local oscillator, e.g. to build a phase-locked loop with the CORDIC phase
+detector::
+
+  vco_input='cordic'  # DSP signal tuning the frequency
+  vco_range=2e6  # frequency deviation in Hz for +1 V at vco_input
+  vco_on=True
+
+
+External trigger
+----------------
+
+The local oscillator can wait for a rising edge on an expansion pin before
+starting, so that the oscillators of several boards start together::
+
+  trigger_source='external'
+  trigger_pin='P0'
+
 
 Tuneable bandpass filter
 ---------------------------

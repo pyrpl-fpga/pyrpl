@@ -165,6 +165,15 @@ list of modules:
 
     r.iir #"infinite impulse response" filter module that can realize complex transfer functions
 
+The modules present depend on the FPGA profile loaded (see
+:doc:`user_guide/fpga_profiles`): the profiles without IIR have no ``r.iir``,
+the ``cordic`` and ``cordic_vco`` profiles add ``r.cordic``, the
+``arithmetic`` profile adds ``r.arithmetic``, and the ``iir32`` profile has
+only two PIDs. The loaded profile and its capabilities are given by::
+
+    r.fpga_profile.id
+    r.fpga_profile.capabilities
+
 
 ASG and Scope module
 ~~~~~~~~~~~~~~~~~~~~~~
@@ -194,6 +203,21 @@ IIR module
 ~~~~~~~~~~
 
 .. automodule:: pyrpl.hardware_modules.iir
+
+CORDIC module
+~~~~~~~~~~~~~
+
+Available in the ``cordic`` and ``cordic_vco`` profiles, see
+:doc:`user_guide/fpga_profiles`.
+
+.. automodule:: pyrpl.hardware_modules.cordic
+
+Arithmetic module
+~~~~~~~~~~~~~~~~~
+
+Available in the ``arithmetic`` profile, see :doc:`user_guide/fpga_profiles`.
+
+.. automodule:: pyrpl.hardware_modules.arithmetic
 
 
 3 Pyrpl (or Software) modules
@@ -232,4 +256,41 @@ Spectrum Analyzer
 Lockbox
 ~~~~~~~~~
 
-Coming soon
+The lockbox (``p.lockbox``) sweeps, calibrates and locks a system such as a
+Fabry-Perot cavity or an interferometer, with a sequence of stages. Its GUI
+is described in :ref:`lockbox-widget-label`; the same settings are available
+from Python:
+
+.. code:: python
+
+    lb = p.lockbox
+
+    # model of the system; the settings of each model are kept, and restored
+    # when coming back to it
+    lb.classname = "FabryPerot"
+
+    # signal class of each input ("off" removes an input)
+    lb.input_classes = {"transmission": "FPTransmission",
+                        "reflection": "FPReflection"}
+    lb.inputs.reflection.input_signal = "in1"
+    lb.outputs.piezo.output_channel = "out1"
+
+    lb.sweep()          # sweep the default sweep output
+    lb.calibrate_all()  # min, max, mean and rms of every input over a sweep
+    lb.lock()           # run the sequence of stages (blocking)
+    lb.is_locked()
+    lb.unlock()
+
+    # adjust the gain of the last stage to minimize the rms of its error signal
+    lb.gain_optimizer.start()
+
+Each output reserves a PID module only when it is first used (sweep, lock or
+offset). Changing ``classname`` stops the lock and disconnects the PIDs, IQ
+modules and DSP inputs used by the previous lockbox. Custom lockbox models are
+described in :doc:`developer_guide/api/lockbox`.
+
+Signal plotter
+~~~~~~~~~~~~~~~
+
+The ``SignalPlotter`` (``p.signalplotter``) records DSP signals over long
+periods through the read-only SCPI server, see :doc:`user_guide/scpi_server`.

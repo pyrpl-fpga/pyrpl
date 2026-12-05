@@ -173,6 +173,13 @@ not redundant with positive frequency). In fact, the result is an
 estimation of the spectrum in the interval [center\_freq - span/2,
 center\_freq + span/2].
 
+The IQ mode uses iq2, the only IQ module with a second quadrature output
+(``iq2_2``) and 4 filter stages. The network analyzer also uses iq2, so the
+spectrum analyzer borrows it while the network analyzer is stopped, and gives
+it back when it stops. It refuses to start while the network analyzer is
+running, and the network analyzer refuses to start while its IQ module is
+lent.
+
 Baseband
 --------
 
@@ -195,6 +202,29 @@ the individual scope channels before taking their modulus square.
 Hence, in baseband mode, the method ``single()`` returns a 4x2^13 array
 with the following content: - spectrum1 - spectrum2 - real part of cross
 spectrum - imaginary part of cross spectrum
+
+Scope decimation
+----------------
+
+Below 125 MS/s, the scope averages blocks of ``N`` samples before keeping one
+sample per block (``average=True``). This moving average attenuates a signal
+of frequency ``f`` by ``sinc(N f / 125 MHz)``, down to ``2/pi`` at the
+Nyquist frequency, and the spectrum is divided by this response
+(``transfer_function_scope``). This is right for signals within the band, e.g.
+a sine near the Nyquist frequency.
+
+It is wrong for broadband noise extending beyond the Nyquist frequency: the
+noise aliased into the band fills the dip of the moving average. For white
+noise, the averages of the blocks are independent, so the decimated spectrum
+is flat, with the PSD of the input. The correction then makes the noise rise
+towards the top of the band, up to ``1/sinc(1/2)^2 = 2.47`` times in power at
+Nyquist. Set ``correct_decimation=False`` to switch the correction off for
+such measurements.
+
+The tests ``test_filtered_white_noise_psd_calibration`` (noise within the
+band, with the correction) and
+``test_white_noise_psd_without_decimation_correction`` (white noise, without
+the correction) check both cases.
 
 Proposal for a cleaner interface for spectrum analyzer:
 -------------------------------------------------------
