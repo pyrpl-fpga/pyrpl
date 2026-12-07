@@ -1283,14 +1283,16 @@ Most of the modules described in section 5 can be controlled via a
 graphical user interface. The graphical window can be displayed with the
 following:
 
-WARNING: For the GUI to work within a Jupyter notebook, a Qt event loop
-must be running in the kernel: execute ``%gui qt`` before creating the
-Pyrpl object (or start ipython with the option ``--gui=qt``).
+In a Jupyter notebook, PyRPL keeps its windows responsive by itself:
+importing PyRPL starts the processing of the Qt events in the kernel (in
+IPython in a terminal, it enables ``%gui qt``). Do not execute
+``%gui qt`` in a notebook: with ipykernel 7 on Windows, the kernel can
+then stop answering, for example when the cells are run one after the
+other.
 
 .. code:: ipython3
 
     #no-test
-    %gui qt
     from pyrpl import Pyrpl
     p = Pyrpl(hostname=HOSTNAME, config='tutorial')
 

@@ -65,27 +65,27 @@ INTERACTIVE = IPYTHON_SHELL in ("ZMQInteractiveShell", "TerminalInteractiveShell
 TERMINAL_IPYTHON = IPYTHON_SHELL == "TerminalInteractiveShell"
 ZMQ_IPYTHON = IPYTHON_SHELL == "ZMQInteractiveShell"
 
-# Ensure Qt integration is active in IPython. In a notebook, changing the GUI
-# integration while the import cell's kernel task is still executing can stall
-# that task on Python 3.14, so perform it once at the post-cell boundary.
+
+# Keep the PyRPL windows responsive in IPython:
+# - in a notebook (Jupyter kernel), PyRPL processes the Qt events itself from
+#   the kernel's asyncio loop (see _start_qt_event_pump). %gui qt is not used:
+#   with ipykernel 7, a request that arrives just after %gui qt has switched
+#   the kernel to the Qt loop is not received, and the kernel stops answering;
+# - in IPython in a terminal, %gui qt processes the Qt events at the prompt.
+_QT_EVENT_PUMP = False
 if INTERACTIVE and os.environ.get("PYRPL_AUTO_GUI_QT", "1") != "0":
-    try:
-        from IPython import get_ipython
+    if ZMQ_IPYTHON:
+        _QT_EVENT_PUMP = True
+    else:
+        try:
+            from IPython import get_ipython
 
-        ip = get_ipython()
-        if ip is not None:
-            if ZMQ_IPYTHON:
-
-                def _enable_notebook_qt(*args, **kwargs):
-                    ip.events.unregister("post_run_cell", _enable_notebook_qt)
-                    ip.run_line_magic("gui", "qt")
-
-                ip.events.register("post_run_cell", _enable_notebook_qt)
-            else:
+            ip = get_ipython()
+            if ip is not None:
                 ip.run_line_magic("gui", "qt")
-    except Exception:
-        # Keep import robust even if GUI magic is unavailable in this session.
-        logger.debug("Could not auto-enable %%gui qt in IPython shell.", exc_info=True)
+        except Exception:
+            # Keep import robust even if GUI magic is unavailable in this session.
+            logger.debug("Could not auto-enable %%gui qt in IPython shell.", exc_info=True)
 
 # get QApplication instance
 
@@ -103,6 +103,45 @@ if APP is None:
                 QtCore.Qt.HighDpiScaleFactorRoundingPolicy.PassThrough
             )
     APP = QtWidgets.QApplication(["pyrpl"])
+
+# interval of the processing of the Qt events in a notebook (s)
+_QT_EVENT_PUMP_INTERVAL = 0.01
+
+
+def _start_qt_event_pump():
+    """Process the Qt events periodically from the kernel's asyncio loop.
+
+    Used in notebooks instead of ``%gui qt``, with every ipykernel version:
+    the PyRPL windows stay responsive while the kernel is idle or awaits, and
+    the kernel keeps receiving its requests from its own loop.
+    """
+    import asyncio
+    import threading
+
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        logger.debug("No running kernel loop: the Qt events are not processed.")
+        return
+    if threading.current_thread() is not threading.main_thread():
+        # Qt events must be processed by the thread of the QApplication
+        logger.debug("PyRPL imported outside the main thread: the Qt events are not processed.")
+        return
+
+    def process_qt_events():
+        if loop.is_closed():
+            return
+        try:
+            APP.processEvents()
+        except Exception:
+            logger.exception("Error while processing the Qt events.")
+        loop.call_later(_QT_EVENT_PUMP_INTERVAL, process_qt_events)
+
+    loop.call_soon(process_qt_events)
+
+
+if _QT_EVENT_PUMP:
+    _start_qt_event_pump()
 
 # get user directories
 

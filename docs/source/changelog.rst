@@ -33,6 +33,16 @@ Software
 - add a read-only SCPI server for external acquisition programs, and the
   ``SignalPlotter`` software module that records DSP signals over long periods
   through it (see :doc:`user_guide/scpi_server`)
+- monitor server: it maps the FPGA registers once at start-up instead of at
+  every request, survives partial transfers, and no longer reads past its
+  mapping when a read crosses a 128 kB boundary; the protocol is unchanged
+- the hard-float monitor server is linked statically, so that a single binary
+  runs on every Red Pitaya OS version; PyRPL installs it first, and replaces
+  the server of a board whenever it differs from the packaged one, so that
+  server updates are deployed automatically; ``make`` (or
+  ``make_monitor_server.bat`` on Windows) builds it with Vitis 2024.2
+- the first connection to a new board creates the PyRPL directory
+  (``/opt/pyrpl``) reliably before installing the FPGA image and the server
 - lockbox: the settings are saved per lockbox class and restored when coming
   back to a class; changing the class disconnects the PIDs, IQs and DSP inputs
   of the previous one; an output reserves its PID only when it is first used
@@ -52,6 +62,10 @@ Software
   instead of a copy made at the first access of the setting
 - curves: deleting a curve that has a parent works; listing the curve ids no
   longer loads every curve
+- notebooks work with ipykernel 7: in a notebook, PyRPL processes the Qt
+  events itself instead of enabling ``%gui qt``, which can stop ipykernel 7
+  kernels on Windows when cells are run one after the other; ipykernel is no
+  longer limited to versions before 6.30
 - support Python 3.14 and 3.15; require Python 3.9 or later (3.9 is no
   longer tested by the continuous integration)
 
@@ -65,6 +79,28 @@ Tests
 - each hardware test must leave the analog outputs off
 - test the lockbox on a Fabry-Perot cavity simulated with the IQ modules
   (``cordic_vco`` profile)
+- test the installation logic of the monitor server; add a script that
+  compares the speed of two monitor server binaries on a board
+  (``pyrpl/monitor_server/benchmark_monitor_server.py``)
+
+Version 0.9.9.2 (November 6, 2026)
+==================================
+
+- the GUI shows frequencies and times in engineering units (Hz, kHz, MHz,
+  µs, ms, s)
+- the network analyzer plots the magnitude in dB or in volts
+- the acquisition modules have an "Export..." button that writes the data to
+  a CSV file, and show what "Save curve" saved
+- enable the high-DPI scaling of Qt 5, so that windows are drawn correctly on
+  screens with different scalings
+- spectrum analyzer: fix the crash in IQ mode with NumPy 1.24 or later, the
+  name of the curves saved in IQ mode, the plot when no curve is selected, and
+  the redraw after a change of mode
+- fix the computation of the IIR filter coefficients
+- the asynchronous acquisitions work with Python 3.14, in scripts, IPython and
+  notebooks
+- lockbox: the Calibrate button is disabled during a calibration
+- fix the name of the FPGA image file on Red Pitaya OS 2.0
 
 Version 0.9.9.1 (August 6, 2026)
 =================================

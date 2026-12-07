@@ -79,17 +79,15 @@ test = [
     "matplotlib>=3.7",  # older releases have no wheels for Python >= 3.9
     "nbconvert",
     "nbformat",
-    "ipykernel<6.30; python_version < '3.15'",  # 6.30 broke the qasync integration
-    # 6.29 does not import on Python 3.15; with 7.x, %gui qt breaks the kernel on Windows
-    "ipykernel>=6.30.1,<7; python_version >= '3.15'",
+    "ipykernel",
+    "ipykernel>=6.30.1; python_version >= '3.15'",  # older releases do not import on 3.15
 ]
 
 # IPython/Jupyter dependencies (optional)
 ipython = [
     "ipython",
-    "ipykernel<6.30; python_version < '3.15'",  # 6.30 broke the qasync integration
-    # 6.29 does not import on Python 3.15; with 7.x, %gui qt breaks the kernel on Windows
-    "ipykernel>=6.30.1,<7; python_version >= '3.15'",
+    "ipykernel",
+    "ipykernel>=6.30.1; python_version >= '3.15'",  # older releases do not import on 3.15
 ]
 
 [tool.setuptools]
