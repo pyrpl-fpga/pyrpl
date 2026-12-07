@@ -51,6 +51,58 @@ class BaseAttribute:
     """base class for attribute - only used as a placeholder"""
 
 
+class OptionsAttribute:
+    """
+    Read-only attribute ``<name>_options`` that a select or filter attribute
+    ``<name>`` adds to the class that contains it: the list of the valid
+    values of ``<name>`` for a module.
+
+    The list is evaluated at each access, because the options of an
+    attribute can change at run time (for example, the DSP signals of the
+    lockbox are added to the inputs of the DSP modules).
+    """
+
+    def __init__(self, attribute_name):
+        self.attribute_name = attribute_name
+        self.name = attribute_name + "_options"
+
+    def _options_source(self, owner):
+        """returns the attribute whose options are listed, or None if a
+        subclass replaced it with another kind of attribute"""
+        attribute = getattr(owner, self.attribute_name, None)
+        if isinstance(attribute, (SelectProperty, FilterProperty)):
+            return attribute
+        return None
+
+    def __get__(self, instance, owner):
+        if instance is None:
+            return self
+        attribute = self._options_source(owner)
+        if attribute is not None:
+            return attribute.list_options(instance)
+        try:
+            return instance.__dict__[self.name]
+        except KeyError:
+            raise AttributeError(self.name) from None
+
+    def __set__(self, instance, value):
+        if self._options_source(type(instance)) is not None:
+            raise AttributeError(
+                f"{self.name} is read-only: it lists the options of {self.attribute_name}"
+            )
+        # e.g. a ProxyProperty that replaced the attribute keeps its own list
+        instance.__dict__[self.name] = value
+
+
+def _add_options_attribute(owner, attribute_name):
+    """adds the attribute <attribute_name>_options to the class owner,
+    unless the class defines it otherwise"""
+    options_name = attribute_name + "_options"
+    existing = getattr(owner, options_name, None)
+    if existing is None or isinstance(existing, OptionsAttribute):
+        setattr(owner, options_name, OptionsAttribute(attribute_name))
+
+
 class BaseProperty(BaseAttribute):
     """
     A Property is a special type of attribute that is not mapping a fpga value,
@@ -741,6 +793,13 @@ class FilterProperty(BaseProperty):
 
     _widget_class = FilterAttributeWidget
 
+    def __set_name__(self, owner, name):
+        _add_options_attribute(owner, name)
+
+    def list_options(self, instance):
+        """returns the list of valid bandwidths for the module instance"""
+        return list(self.valid_frequencies(instance))
+
     def validate_and_normalize(self, obj, value):
         """
         Returns a list with the closest elements in module.valid_frequencies
@@ -1192,6 +1251,13 @@ class SelectProperty(BaseProperty):
         self.default_options = options
         BaseProperty.__init__(self, **kwargs)
 
+    def __set_name__(self, owner, name):
+        _add_options_attribute(owner, name)
+
+    def list_options(self, instance):
+        """returns the list of the current options for the module instance"""
+        return list(self.options(instance).keys())
+
     @property
     def __doc__(self):
         # Append available options to docstring
@@ -1246,8 +1312,8 @@ class SelectProperty(BaseProperty):
             options = OrderedDict([(v, v) for v in options])
 
         # check whether options keys have changed w.r.t. last time and emit a signal in that
-        # case. Also create a list of valid options in the parent module called
-        # self.name+'_options'.
+        # case. The list of valid options is available as instance.<name>_options (see
+        # OptionsAttribute).
         if instance is not None:
             if len(options) == 0:
                 logger.debug(
@@ -1262,8 +1328,11 @@ class SelectProperty(BaseProperty):
                 lastoptions = None
             if options != lastoptions:
                 setattr(instance, "_" + self.name + "_lastoptions", options)
-                # save the keys for the user convenience
-                setattr(instance, self.name + "_options", list(options.keys()))
+                options_name = self.name + "_options"
+                if not isinstance(getattr(type(instance), options_name, None), OptionsAttribute):
+                    # a class that received this attribute after its creation (no
+                    # __set_name__ call) gets a copy of the list instead
+                    setattr(instance, options_name, list(options.keys()))
                 instance._signal_launcher.change_options.emit(self.name, list(options))
         # return the actual options
         return options
