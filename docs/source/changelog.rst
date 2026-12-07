@@ -42,6 +42,10 @@ Software
   the server of a board whenever it differs from the packaged one, so that
   server updates are deployed automatically; ``make`` (or
   ``make_monitor_server.bat`` on Windows) builds it with Vitis 2024.2
+- the client of the monitor server sends each request completely (a write of
+  the ASG table, 64 kB, could be cut on some networks) and receives complete
+  answers; a connection closed by the server is reported instead of blocking
+  (issue #343)
 - the first connection to a new board creates the PyRPL directory
   (``/opt/pyrpl``) reliably before installing the FPGA image and the server
 - lockbox: the settings are saved per lockbox class and restored when coming
@@ -60,6 +64,7 @@ Software
   also returns False when the lockbox is unlocked or relocked during the
   sleep; add ``sleep_while_locked_async()``
 - curve viewer: "save params" saves the edited parameters of the curve
+- network analyzer: the example of its documentation works (issue #435)
 - spectrum analyzer: the decimation filter correction can be switched off
   (``correct_decimation``) for broadband noise; the rbw is saved with the
   curves; the ``Vrms/sqrt(Hz)`` unit is fixed
@@ -93,6 +98,9 @@ Tests
 - test the lockbox on the board in a Jupyter kernel
   (``pyrpl/test_ipython_notebook/test_lockbox.ipynb``, run by the hardware
   job of the ``default`` profile)
+- test the client of the monitor server against a fake server that splits
+  its answers; run the example of the network analyzer documentation on the
+  board
 - test the installation logic of the monitor server; add a script that
   compares the speed of two monitor server binaries on a board
   (``pyrpl/monitor_server/benchmark_monitor_server.py``)
