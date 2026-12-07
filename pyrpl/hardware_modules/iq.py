@@ -169,7 +169,8 @@ The expansion signal is passed through a two-register synchronizer. This
 protects the IQ logic from metastability, although capture of a truly
 asynchronous edge can differ by one clock cycle. For deterministic
 synchronization between boards, distribute the same clock and ensure the
-trigger edge has adequate setup and hold margin on every board.
+trigger edge has adequate setup and hold margin on every board. See
+:doc:`/user_guide/board_synchronization` for the wiring and an example.
 
 
 Frequency comparator module

@@ -18,7 +18,8 @@ FPGA
 - add an external sample-and-hold of the PIDs, driven by an expansion pin
   (``pause_source``, ``pause_pin``, ``default`` profile)
 - add an external trigger of the IQ oscillators, to start the oscillators of
-  several boards on the same edge (``trigger_source``, ``trigger_pin``)
+  several boards on the same edge (``trigger_source``, ``trigger_pin``); see
+  :doc:`user_guide/board_synchronization`
 - add a CORDIC phase detector, standalone and integrated in IQ0 and IQ1, with
   its widget (``cordic`` and ``cordic_vco`` profiles)
 - add voltage-controlled oscillators to the IQ modules (``vco_input``,
@@ -49,6 +50,12 @@ Software
   (sweep, lock or offset); changes of the final stage apply while locked; the
   gain optimizer works again; ``FPAnalogPdh`` and ``FPTilt`` report the lock
   state correctly
+- lockbox: ``lock(timeout=...)`` stops the lock sequence and returns False
+  when the timeout expires, and ``lock()`` works in notebooks;
+  ``lock(setpoint=..., gain_factor=...)`` and ``lock_async(...)`` set these
+  attributes of the final stage (they were ignored); the ``FabryPerot``
+  setpoint unit ``rel_reflection``, which was not implemented, is removed
+- curve viewer: "save params" saves the edited parameters of the curve
 - spectrum analyzer: the decimation filter correction can be switched off
   (``correct_decimation``) for broadband noise; the rbw is saved with the
   curves; the ``Vrms/sqrt(Hz)`` unit is fixed

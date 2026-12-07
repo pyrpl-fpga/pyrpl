@@ -8,4 +8,5 @@ User's guide to PyRPL
    tutorial/index
    basics/index
    fpga_profiles
+   board_synchronization
    scpi_server
