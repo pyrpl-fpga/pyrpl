@@ -226,17 +226,16 @@ class FabryPerot(Interferometer):
     # management of intput/output units
     # setpoint_variable = 'detuning'
     setpoint_unit = SelectProperty(
-        options=["bandwidth", "linewidth", "rel_reflection"],
+        options=["bandwidth", "linewidth"],
         default="bandwidth",
         ignore_errors=True,  # the saved value may belong to another lockbox class
-        doc="""
-                               Unit in which the setpoint of the lock is given: "
-                               - linewidth: FWHM"
-                               - bandwidth: HWHM"
-                               """,
+        doc="""Unit in which the setpoint of the lock is given:
+               - linewidth: FWHM
+               - bandwidth: HWHM""",
     )
-    # TODO: implement these nonlinear conversions, requires modified logic
-    # - rel_reflection: 0=resonance, 1=infintely far away, negative=other side of the resonance
+    # TODO (issue #359): add these units, once the unit conversion supports
+    # nonlinear conversions (it only uses conversion factors now):
+    # - rel_reflection: 0=resonance, 1=infinitely far away, negative=other side of the resonance
     # - rel_transmission: 1=resonance, 0=infinitely far away, negative=other side of the resonance
 
     _output_units = ["V", "m", "Hz", "nm", "MHz"]

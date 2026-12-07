@@ -104,7 +104,9 @@ class Stage(LockboxModule):
         return ensure_future(self._execute_async())
 
     def execute(self):
-        return wait(self.execute_async())
+        # In a notebook, force_background runs the stage in PyRPL's background
+        # loop, so that the cell can wait for it (as Lockbox.lock()).
+        return wait(ensure_future(self._execute_async(), force_background=True))
 
     def _enable(self):
         """

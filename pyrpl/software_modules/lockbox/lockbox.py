@@ -140,6 +140,8 @@ class Lockbox(LockboxModule):
         self._acquire_lock_task = None
         self._monitor_lock_status_task = None
         self.unlock_event = Event()
+        # number of unlocks detected by the lock monitor (for sleep_while_locked)
+        self._unlock_count = 0
 
     ###################
     # unit management #
@@ -446,6 +448,7 @@ class Lockbox(LockboxModule):
         while self.current_state not in ["unlock", "sweep"]:
             new_status = self.is_locked()
             if self.current_state == "lock_on" and not new_status:  # elf.lock_status:
+                self._unlock_count += 1
                 if not self.unlock_event.is_set():
                     self.unlock_event.set()
                     self.unlock_event = Event()
@@ -458,18 +461,12 @@ class Lockbox(LockboxModule):
                 self.log_lockstatus()
             await sleep_async(self.lockstatus_interval)
 
-    async def _lock_async(self, retry_times=1, **kwds):
+    async def _lock_async(self, retry_times=1):
         """
         Launches the full lock sequence, stage by stage until the end.
-        optional kwds are stage attributes that are set after iteration through
-        the sequence, e.g. a modified setpoint.
         retry_times is used to specify the number of tries. 1 means,
         only one try is allowed, 0 means infinite retries.
         """
-        # iterate through locking sequence:
-        # unlock -> sequence
-        # self.unlock()
-        # modify last stage according to provided kwds
         current_try = 0
         while retry_times == 0 or current_try < retry_times:
             for stage in self.sequence:
@@ -478,39 +475,103 @@ class Lockbox(LockboxModule):
                 return True
             current_try += 1
         return False
-        # self.final_stage.enable()
+
+    def _set_final_stage(self, kwds):
+        """Sets the attributes kwds (e.g. setpoint=0.5) of the final stage of
+        the sequence, for lock() and lock_async()."""
+        if not kwds:
+            return
+        if len(self.sequence) == 0:
+            raise ValueError("The lock sequence has no stage to modify.")
+        final_stage = self.sequence[-1]
+        invalid = sorted(set(kwds) - set(final_stage._setup_attributes))
+        if invalid:
+            raise TypeError(
+                f"Unexpected keyword arguments {invalid}: the valid ones are "
+                f"the stage attributes {final_stage._setup_attributes}."
+            )
+        final_stage.setup(**kwds)
 
     def lock_async(self, retry_times=1, **kwds):
         """
         Launches the full lock sequence, stage by stage until the end.
-        optional kwds are stage attributes that are set after iteration through
-        the sequence, e.g. a modified setpoint.
+        Returns a future whose result is True if the lockbox is locked at the
+        end of the sequence, False otherwise.
+
+        retry_times is the number of tries: 1 means only one try, 0 means
+        infinite retries.
+        kwds are attributes of the final stage of the sequence, set before the
+        sequence starts and kept in the sequence, e.g.
+        lock_async(setpoint=0.5, gain_factor=2.0).
         """
-        self._acquire_lock_task = ensure_future(self._lock_async(retry_times=retry_times, **kwds))
+        self._set_final_stage(kwds)
+        self._acquire_lock_task = ensure_future(self._lock_async(retry_times=retry_times))
         return self._acquire_lock_task
 
     def lock(self, timeout=None, retry_times=1, **kwds):
         """
-        Same as lock_async except it only returns a boolean at the end of the
-        lock sequence.
+        Same as lock_async, but waits for the end of the lock sequence and
+        returns True if the lockbox is locked, False otherwise.
+
+        timeout is the maximum duration of the lock acquisition in seconds.
+        When it expires, the lock sequence is stopped and lock() returns
+        False; the outputs stay as the sequence left them (unlock() releases
+        them). With timeout=None (default), lock() waits for the end of the
+        sequence (with retry_times=0, until the lockbox is locked).
         """
-        return wait(self.lock_async(retry_times=retry_times, timeout=timeout, **kwds))
+        self._set_final_stage(kwds)
+        # In a notebook, force_background runs the sequence in PyRPL's
+        # background loop, so that the cell can wait for it (as for single()).
+        self._acquire_lock_task = ensure_future(
+            self._lock_async(retry_times=retry_times), force_background=True
+        )
+        try:
+            return wait(self._acquire_lock_task, timeout=timeout)
+        except TimeoutError:
+            self._logger.warning(
+                "The lock was not acquired within %s s: the lock sequence was stopped.",
+                timeout,
+            )
+            return False
+
+    # interval at which sleep_while_locked checks for an unlock (s)
+    _SLEEP_WHILE_LOCKED_INTERVAL = 0.02
+
+    async def _sleep_while_locked_async(self, time_to_sleep):
+        if not (self.current_state == "lock_on" and self.is_locked()):
+            self._logger.error("Error during measurement - cavity unlocked. Aborting sleep...")
+            return False
+        # The lock monitor counts the unlocks it detects (every
+        # lockstatus_interval). A change of state (unlock(), sweep(), a new
+        # lock sequence) also ends the sleep.
+        unlock_count = self._unlock_count
+        end = time() + time_to_sleep
+        while self.current_state == "lock_on" and self._unlock_count == unlock_count:
+            remaining = end - time()
+            if remaining <= 0:
+                return True
+            await sleep_async(min(remaining, self._SLEEP_WHILE_LOCKED_INTERVAL))
+        return False
+
+    def sleep_while_locked_async(self, time_to_sleep):
+        """
+        Same as sleep_while_locked, but returns immediately a future whose
+        result is the result of sleep_while_locked.
+        """
+        return ensure_future(self._sleep_while_locked_async(time_to_sleep))
 
     def sleep_while_locked(self, time_to_sleep):
         """
-        wait for time_to_sleep and returns True if no unlock occured.
-        Otherwise, returns False as soon as unlock occurs.
+        Waits for time_to_sleep (s) and returns True if the lockbox stayed
+        locked. Returns False as soon as the lock monitor detects an unlock
+        (it checks the lock every lockstatus_interval) or the lockbox leaves
+        the lock, and immediately if the lockbox is not locked.
         """
-        if self.current_state == "lock_on" and self.is_locked():
-            try:
-                wait(ensure_future(self.unlock_event.wait()), timeout=time_to_sleep)
-            except TimeoutError:
-                return True
-            else:
-                return False
-        else:
-            self._logger.error("Error during measurement - cavity unlocked. Aborting sleep...")
-            return False
+        # In a notebook, force_background runs the sleep in PyRPL's background
+        # loop, so that the cell can wait for it (as for lock()).
+        return wait(
+            ensure_future(self._sleep_while_locked_async(time_to_sleep), force_background=True)
+        )
 
     def is_locked(self, input=None, loglevel=logging.INFO):
         """returns True if locked, else False. Also updates an internal

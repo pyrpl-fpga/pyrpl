@@ -741,6 +741,44 @@ class TestFabryPerotLogic:
 
 
 @pytest.mark.simulation
+class TestLockArguments:
+    """Arguments of lock() and lock_async(). The stages of the test sequence
+    lock no output."""
+
+    def test_lock_sets_the_final_stage(self, fabry_perot):
+        lockbox = fabry_perot.lockbox
+        saved_sequence = lockbox.sequence.setup_attributes
+        lockbox.sequence = [{"setpoint": 0.0, "gain_factor": 1.0} for _ in range(2)]
+        try:
+            assert lockbox.lock(setpoint=0.3, gain_factor=-2.0) in (True, False)
+            assert lockbox.sequence[-1].setpoint == pytest.approx(0.3)
+            assert lockbox.sequence[-1].gain_factor == pytest.approx(-2.0)
+            assert lockbox.sequence[0].setpoint == 0.0  # only the final stage
+            with pytest.raises(TypeError):
+                lockbox.lock(gain=2.0)  # not a stage attribute
+            with pytest.raises(TypeError):
+                lockbox.lock_async(gain=2.0)
+        finally:
+            lockbox.unlock()
+            lockbox.sequence = saved_sequence
+
+    def test_lock_timeout(self, fabry_perot):
+        lockbox = fabry_perot.lockbox
+        saved_sequence = lockbox.sequence.setup_attributes
+        lockbox.sequence = [{"duration": 20.0}]
+        try:
+            start = time()
+            assert lockbox.lock(timeout=0.5) is False
+            assert time() - start < 5.0
+            # the lock sequence is stopped
+            assert _wait_for(lambda: lockbox._acquire_lock_task.done(), timeout=2.0)
+            assert lockbox._acquire_lock_task.cancelled()
+        finally:
+            lockbox.unlock()
+            lockbox.sequence = saved_sequence
+
+
+@pytest.mark.simulation
 def test_loops_have_their_own_timer(hardware_session):
     """Each loop (e.g. the gain optimizer) runs at its own interval and stops
     alone (the loops used to share one timer)."""

@@ -313,6 +313,20 @@ jobs:
       env:
         QT_QPA_PLATFORM: offscreen
 
+    # The lockbox tests in a Jupyter kernel. They need their own pytest
+    # session: the notebook connects to the board, which restarts the monitor
+    # server that the session of the previous step uses.
+    - name: Run the lockbox notebook
+      if: matrix.profile == 'default'
+      shell: bash
+      timeout-minutes: 12
+      run: |
+        NOTEBOOK_TEST=pyrpl/test_ipython_notebook/test_lockbox_notebook.py
+        uv run --no-sync python -m pytest $NOTEBOOK_TEST -m hardware --timeout=900 \
+          || uv run --no-sync python -m pytest $NOTEBOOK_TEST -m hardware --timeout=900
+      env:
+        QT_QPA_PLATFORM: offscreen
+
     - name: Upload coverage to Codecov
       uses: codecov/codecov-action@v6
       with:

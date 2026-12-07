@@ -51,10 +51,14 @@ Software
   gain optimizer works again; ``FPAnalogPdh`` and ``FPTilt`` report the lock
   state correctly
 - lockbox: ``lock(timeout=...)`` stops the lock sequence and returns False
-  when the timeout expires, and ``lock()`` works in notebooks;
-  ``lock(setpoint=..., gain_factor=...)`` and ``lock_async(...)`` set these
-  attributes of the final stage (they were ignored); the ``FabryPerot``
-  setpoint unit ``rel_reflection``, which was not implemented, is removed
+  when the timeout expires; ``lock(setpoint=..., gain_factor=...)`` and
+  ``lock_async(...)`` set these attributes of the final stage (they were
+  ignored); the ``FabryPerot`` setpoint unit ``rel_reflection``, which was not
+  implemented, is removed
+- lockbox in notebooks: ``lock()``, ``sleep_while_locked()`` and
+  ``Stage.execute()`` work (they raised an error); ``sleep_while_locked()``
+  also returns False when the lockbox is unlocked or relocked during the
+  sleep; add ``sleep_while_locked_async()``
 - curve viewer: "save params" saves the edited parameters of the curve
 - spectrum analyzer: the decimation filter correction can be switched off
   (``correct_decimation``) for broadband noise; the rbw is saved with the
@@ -86,6 +90,9 @@ Tests
 - each hardware test must leave the analog outputs off
 - test the lockbox on a Fabry-Perot cavity simulated with the IQ modules
   (``cordic_vco`` profile)
+- test the lockbox on the board in a Jupyter kernel
+  (``pyrpl/test_ipython_notebook/test_lockbox.ipynb``, run by the hardware
+  job of the ``default`` profile)
 - test the installation logic of the monitor server; add a script that
   compares the speed of two monitor server binaries on a board
   (``pyrpl/monitor_server/benchmark_monitor_server.py``)
