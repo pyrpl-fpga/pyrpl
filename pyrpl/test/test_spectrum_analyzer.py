@@ -71,13 +71,18 @@ class TestSpectrumAnalyzer(TestPyrpl):
         equivalent_noise_bandwidth = np.sum(weights**2) / np.sum(weights) ** 2
         assert equivalent_noise_bandwidth > 0
 
-    def test_no_write_in_config(self):
+    @pytest.mark.parametrize("baseband", [True, False])
+    def test_no_write_in_config(self, baseband):
         """
         Make sure the spec an isn't continuously writing to config file,
-        even in running mode.
+        even in running mode. baseband is set explicitly since other tests
+        may leave the spec an in either mode. The first trace configures the
+        scope (and the iq module in IQ mode), which may be saved once, so it
+        is acquired before counting.
         :return:
         """
-        self.sa.setup(baseband=True, span=1e5, input1_baseband="out1")
+        self.sa.setup(baseband=baseband, span=1e5, input="out1", input1_baseband="out1")
+        self.sa.single()
         self.sa.continuous()
         sleep(0.1)
         assert self.sa.running_state == "running_continuous"

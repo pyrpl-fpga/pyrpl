@@ -573,8 +573,7 @@ class RedPitaya:
         sleep(self.parameters["delay"])
         self.ssh.ask("rw")
         sleep(self.parameters["delay"])
-        self.ssh.ask("mkdir -p " + self.parameters["serverdirname"])
-        sleep(self.parameters["delay"])
+        self._ensure_serverdir()
 
         # send binfile after all checks
         bin_file_path = os.path.join(
@@ -715,13 +714,32 @@ class RedPitaya:
             self.logger.debug("Found recent bitfile. Age: %s", age)
             return True
 
+    def _ensure_serverdir(self):
+        """Create the server directory on the board and verify that it exists.
+
+        Uses a dedicated exec channel instead of the interactive shell, whose
+        output can get out of sync and silently swallow the mkdir command.
+        """
+        directory = self.parameters["serverdirname"]
+        last_output = ""
+        for _i in range(3):
+            _stdin, stdout, stderr = self.ssh.ssh.exec_command(
+                f"mkdir -p {directory} && test -d {directory}"
+            )
+            status = stdout.channel.recv_exit_status()
+            last_output = stderr.read().decode(errors="replace")
+            if status == 0:
+                return
+            self.logger.warning("Could not create %s on the Red Pitaya: %s", directory, last_output)
+            sleep(self.parameters["delay"])
+        raise OSError(f"Could not create directory {directory!r} on the Red Pitaya: {last_output}")
+
     def installserver(self):
         self.endserver()
         sleep(self.parameters["delay"])
         self.ssh.ask("rw")
         sleep(self.parameters["delay"])
-        self.ssh.ask("mkdir -p " + self.parameters["serverdirname"])
-        sleep(self.parameters["delay"])
+        self._ensure_serverdir()
         self.ssh.ask("cd " + self.parameters["serverdirname"])
         # try both versions
         for serverfile in self._server_files():
