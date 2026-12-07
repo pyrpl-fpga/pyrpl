@@ -107,8 +107,9 @@ Continuous integration
 
 The ``CI`` workflow (``.github/workflows/ci.yml``) has two test jobs:
 
-* ``unit`` runs the tests without hardware and the simulation tests on every
-  supported Python version, on GitHub-hosted runners.
+* ``unit`` runs the tests without hardware and the simulation tests on
+  Python 3.10 to 3.15, on GitHub-hosted runners. Python 3.9 is not tested
+  any more: the current Ubuntu runners no longer provide it.
 * ``hardware`` runs the hardware tests on a single Python version, on the
   self-hosted runner connected to the Red Pitaya, once per FPGA profile
   (all of them but ``legacy``), one after the other. The ``default`` profile

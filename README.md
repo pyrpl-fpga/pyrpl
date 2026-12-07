@@ -1,7 +1,7 @@
 [<img src="https://pyrpl-fpga.github.io/pyrpl/_static/logo.png" width="250" alt="PyRPL">](https://www.pyrpl.org/)
 [![GitHub Actions CI](https://github.com/pyrpl-fpga/pyrpl/actions/workflows/ci.yml/badge.svg)](https://github.com/pyrpl-fpga/pyrpl/actions)
 [![code coverage](https://codecov.io/github/pyrpl-fpga/pyrpl/coverage.svg?branch=master "Code coverage")](https://codecov.io/gh/pyrpl-fpga/pyrpl)
-[![Python versions](https://img.shields.io/badge/python-3.8%20|%203.9%20|%203.10%20|%203.11%20|%203.12%20|%203.13-blue.svg)](https://github.com/pyrpl-fpga/pyrpl)
+[![Python versions](https://img.shields.io/badge/python-3.9%20|%203.10%20|%203.11%20|%203.12%20|%203.13%20|%203.14%20|%203.15-blue.svg)](https://github.com/pyrpl-fpga/pyrpl)
 [![Documentation Status](https://img.shields.io/badge/docs-github%20pages-blue)](https://pyrpl-fpga.github.io/pyrpl/)
 [![join chat on gitter](https://badges.gitter.im/JoinChat.svg "Join chat on gitter")](https://gitter.im/lneuhaus/pyrpl)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/pyrpl-fpga/pyrpl/blob/master/LICENSE)
@@ -21,8 +21,8 @@ Windows, macOS, or Linux from the [releases page](https://github.com/pyrpl-fpga/
 It does not require a separate Python installation.
 
 For a Python installation, we recommend [uv](https://docs.astral.sh/uv/). PyRPL
-supports Python 3.8 through 3.13; Python 3.12 is a conservative choice with broad Qt
-support:
+supports Python 3.9 through 3.15 (Python 3.9 still works but is no longer tested by the
+continuous integration); Python 3.12 is a conservative choice with broad Qt support:
 
 ```bash
 uv python install 3.12

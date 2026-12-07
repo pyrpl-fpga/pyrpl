@@ -7539,7 +7539,7 @@ a.anchor-link {
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<p>The RedPitaya is an affordable FPGA board with fast analog inputs and outputs. This makes it interesting also for quantum optics experiments. The software package PyRPL (Python RedPitaya Lockbox) is an implementation of many devices that are needed for optics experiments every day. The user interface and all high-level functionality is written in python, but an essential part of the software is hidden in a custom FPGA design (based on the official RedPitaya software version 0.95). While most users probably never want to touch the FPGA design, the Verilog source code is provided together with this package and may be modified to customize the software to your needs.</p>
+<p>The RedPitaya is an affordable FPGA board with fast analog inputs and outputs. This makes it interesting also for quantum optics experiments. The software package PyRPL (Python RedPitaya Lockbox) is an implementation of many devices that are needed for optics experiments every day. The user interface and all high-level functionality is written in python, but an essential part of the software is a custom FPGA design. This design comes in several <em>FPGA profiles</em>, which trade some modules for others (for example more IIR filter stages, a CORDIC module or a voltage-controlled oscillator); this tutorial uses the <code>default</code> profile. While most users probably never want to touch the FPGA design, the Verilog source code is provided together with this package and may be modified to customize the software to your needs.</p>
 </div>
 </div>
 </div>
@@ -7550,7 +7550,7 @@ a.anchor-link {
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<h1 id="2)-Table-of-contents">2) Table of contents<a class="anchor-link" href="#2)-Table-of-contents">¶</a></h1>
+<h2 id="2)-Table-of-contents">2) Table of contents<a class="anchor-link" href="#2)-Table-of-contents">¶</a></h2>
 </div>
 </div>
 </div>
@@ -7572,7 +7572,7 @@ a.anchor-link {
 <li>The Graphical User Interface</li>
 </ol>
 <p>If you are using Pyrpl for the first time, you should read sections 1-4. This will take about 15 minutes and should leave you able to communicate with your RedPitaya via python.</p>
-<p>If you plan to use Pyrpl for a project that is not related to quantum optics, you probably want to go to section 5 then and omit section 6 altogether. Inversely, if you are only interested in a powerful tool for quantum optics and dont care about the details of the implementation, go to section 6. If you plan to contribute to the repository, you should definitely read section 5 to get an idea of what this software package realy does, and where help is needed. Finaly, Pyrpl also comes with a Graphical User Interface (GUI) to interactively control the modules described in section 5. Please, read section 7 for a quick description of the GUI.</p>
+<p>If you plan to use Pyrpl for a project that is not related to quantum optics, you probably want to go to section 5 then and omit section 6 altogether. Inversely, if you are only interested in a powerful tool for quantum optics and don't care about the details of the implementation, go to section 6. If you plan to contribute to the repository, you should definitely read section 5 to get an idea of what this software package really does, and where help is needed. Finally, Pyrpl also comes with a Graphical User Interface (GUI) to interactively control the modules described in section 5. Please, read section 7 for a quick description of the GUI.</p>
 </div>
 </div>
 </div>
@@ -7583,7 +7583,7 @@ a.anchor-link {
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<h1 id="3)-Installation">3) Installation<a class="anchor-link" href="#3)-Installation">¶</a></h1>
+<h2 id="3)-Installation">3) Installation<a class="anchor-link" href="#3)-Installation">¶</a></h2>
 </div>
 </div>
 </div>
@@ -7594,7 +7594,7 @@ a.anchor-link {
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<h3 id="Option-1-(recommended):-install-latest-PyRPL-from-GitHub-with-pip">Option 1 (recommended): install latest PyRPL from GitHub with pip<a class="anchor-link" href="#Option-1-(recommended):-install-latest-PyRPL-from-GitHub-with-pip">¶</a></h3>
+<h3 id="Option-1-(recommended):-install-PyRPL-with-uv">Option 1 (recommended): install PyRPL with uv<a class="anchor-link" href="#Option-1-(recommended):-install-PyRPL-with-uv">¶</a></h3>
 </div>
 </div>
 </div>
@@ -7605,10 +7605,13 @@ a.anchor-link {
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<p>The package published on PyPI is outdated. Install PyRPL from GitHub instead (preferably in a fresh environment):</p>
-<div class="highlight"><pre><span></span>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"git+https://github.com/pyrpl-fpga/pyrpl.git#egg=pyrpl[qt-pyqt5]"</span>
+<p><a href="https://docs.astral.sh/uv/">uv</a> installs Python, creates an isolated environment and installs PyRPL. PyRPL supports Python 3.9 through 3.15; Python 3.12 is a conservative choice with broad Qt support:</p>
+<div class="highlight"><pre><span></span>uv<span class="w"> </span>python<span class="w"> </span>install<span class="w"> </span><span class="m">3</span>.12
+uv<span class="w"> </span>venv<span class="w"> </span>--python<span class="w"> </span><span class="m">3</span>.12
+uv<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"pyrpl[qt-pyqt5]"</span>
 </pre></div>
-<p>You can replace <code>qt-pyqt5</code> with <code>qt-pyqt6</code>, <code>qt-pyside2</code>, or <code>qt-pyside6</code>.</p>
+<p>PyRPL requires one Qt binding: you can replace <code>qt-pyqt5</code> with <code>qt-pyqt6</code>, <code>qt-pyside2</code>, or <code>qt-pyside6</code>. From a notebook, install PyRPL in the environment of the kernel with <code>%pip</code>, as in the next cell.</p>
+<p>The <a href="https://github.com/pyrpl-fpga/pyrpl/releases">releases page</a> also provides a precompiled application for Windows, macOS and Linux, which does not need a Python installation.</p>
 </div>
 </div>
 </div>
@@ -7621,7 +7624,7 @@ a.anchor-link {
 <div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="cm-editor cm-s-jupyter">
 <div class="highlight hl-ipython3"><pre><span></span><span class="c1">#no-test</span>
-<span class="o">!</span>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"git+https://github.com/pyrpl-fpga/pyrpl.git#egg=pyrpl[qt-pyqt5]"</span>
+<span class="o">%</span><span class="k">pip</span> install "pyrpl[qt-pyqt5]"
 </pre></div>
 </div>
 </div>
@@ -7672,12 +7675,12 @@ a.anchor-link {
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<p>Clone (recommended if you have git) or download the repository from GitHub, then install from the project root.</p>
+<p>Clone the repository with <a href="https://git-scm.com/downloads">git</a> and synchronize a development environment from the project root:</p>
 <div class="highlight"><pre><span></span>git<span class="w"> </span>clone<span class="w"> </span>https://github.com/pyrpl-fpga/pyrpl.git
 <span class="nb">cd</span><span class="w"> </span>pyrpl
-pip<span class="w"> </span>install<span class="w"> </span>-e<span class="w"> </span>.<span class="o">[</span>qt-pyqt5<span class="o">]</span>
+uv<span class="w"> </span>sync<span class="w"> </span>--extra<span class="w"> </span>qt-pyqt5<span class="w"> </span>--extra<span class="w"> </span>dev
 </pre></div>
-<p>Use <code>pip install .[qt-pyqt5]</code> for a non-editable install.</p>
+<p>Run commands in this environment with <code>uv run</code>, for example <code>uv run python -m pyrpl your_configuration_name</code>. Without uv, use <code>python -m pip install -e ".[qt-pyqt5,dev]"</code> for an editable installation.</p>
 </div>
 </div>
 </div>
@@ -7688,7 +7691,7 @@ pip<span class="w"> </span>install<span class="w"> </span>-e<span class="w"> </s
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<h3 id="Option-3:-conda-environment-(optional)">Option 3: conda environment (optional)<a class="anchor-link" href="#Option-3:-conda-environment-(optional)">¶</a></h3>
+<h3 id="Option-3:-existing-conda-installation-(optional)">Option 3: existing conda installation (optional)<a class="anchor-link" href="#Option-3:-existing-conda-installation-(optional)">¶</a></h3>
 </div>
 </div>
 </div>
@@ -7699,11 +7702,11 @@ pip<span class="w"> </span>install<span class="w"> </span>-e<span class="w"> </s
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<p>If you prefer conda, create a dedicated environment and install dependencies there:</p>
-<div class="highlight"><pre><span></span>conda<span class="w"> </span>create<span class="w"> </span>-y<span class="w"> </span>-n<span class="w"> </span>pyrpl-env<span class="w"> </span>numpy<span class="w"> </span>paramiko<span class="w"> </span>pip<span class="w"> </span>pyqt<span class="w"> </span>qtpy<span class="w"> </span>pyqtgraph<span class="w"> </span>pyyaml<span class="w"> </span>scp<span class="w"> </span>qasync
+<p>If your laboratory already uses conda, let conda manage Python and the environment, then install PyRPL from PyPI:</p>
+<div class="highlight"><pre><span></span>conda<span class="w"> </span>create<span class="w"> </span>-n<span class="w"> </span>pyrpl-env<span class="w"> </span><span class="nv">python</span><span class="o">=</span><span class="m">3</span>.12<span class="w"> </span>pip
 conda<span class="w"> </span>activate<span class="w"> </span>pyrpl-env
+python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"pyrpl[qt-pyqt5]"</span>
 </pre></div>
-<p>Then install PyRPL from GitHub as shown above. Do not use <code>pip install pyrpl</code> (PyPI is outdated).</p>
 </div>
 </div>
 </div>
@@ -7741,11 +7744,9 @@ conda<span class="w"> </span>activate<span class="w"> </span>pyrpl-env
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<p>The software comes with a precompiled version of the server application (written in C) that runs on the RedPitaya. This application is uploaded automatically when you start the connection. If you made changes to this file, you can recompile it by typing</p>
-<p><code>python setup.py compile_server</code></p>
-<p>For this to work, you must have gcc and the cross-compiling libraries installed. Basically, if you can compile any of the official RedPitaya software written in C, then this should work, too.
-If you do not have a working cross-compiler installed on your UserPC, you can also compile directly on the RedPitaya (tested with ecosystem v0.95). To do so, you must upload the directory pyrpl/monitor_server on the redpitaya, and launch the compilation with the command
-<code>make CROSS_COMPILE=</code></p>
+<p>The software comes with precompiled versions of the server application (written in C) that runs on the RedPitaya. PyRPL uploads and starts it automatically when it connects. If you changed its source code (<code>pyrpl/monitor_server/monitor_server.c</code>), you can recompile it in the folder <code>pyrpl/monitor_server</code> with the ARM cross-compiler of Vitis 2024.2:</p>
+<p><code>arm-linux-gnueabihf-gcc -std=gnu99 -O2 -static -o monitor_server_0.95 monitor_server.c</code></p>
+<p>The static link makes the program independent of the version of the RedPitaya OS. The <code>Makefile</code> of this folder builds the server programs. If you do not have a cross-compiler installed on your computer, you can also compile directly on the RedPitaya: upload the directory <code>pyrpl/monitor_server</code> to the RedPitaya, and launch the compilation there with the command <code>gcc -o monitor_server_0.95 monitor_server.c</code>.</p>
 </div>
 </div>
 </div>
@@ -7767,11 +7768,14 @@ If you do not have a working cross-compiler installed on your UserPC, you can al
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<p>If you would like to modify the FPGA code or just make sure that it can be compiled, you should have a working installation of Vivado 2015.4. For windows users it is recommended to set up a virtual machine with Ubuntu on which the compiler can be run in order to avoid any compatibility problems. For the FPGA part, you only need the /fpga subdirectory of this software. Make sure it is somewhere in the file system of the machine with the vivado installation. Then type the following commands. You should adapt the path in the first and second commands to the locations of the Vivado installation / the fpga directory in your filesystem:</p>
-<p><code>source /opt/Xilinx/Vivado/2015.4/settings64.sh</code></p>
-<p><code>cd /home/myusername/fpga</code></p>
-<p><code>make</code></p>
-<p>The compilation should take between 15 and 30 minutes. The result will be the file <code>fpga/red_pitaya.bin</code>. To test the new FPGA design, make sure that this file  in the fpga subdirectory of your pyrpl code directory. That is, if you used a virtual machine for the compilation, you must copy the file back to the original machine on which you run pyrpl.</p>
+<p>PyRPL comes with a compiled image of every FPGA profile, in <code>pyrpl/fpga/bitstreams</code>. You only need to compile the FPGA code to change it. This requires Vivado 2024.2: its free Standard edition supports the Zynq-7010 of the RedPitaya. In the folder <code>pyrpl/fpga</code>, build a profile, for example <code>cordic</code>, with</p>
+<p><code>make_bin.bat cordic</code></p>
+<p>on Windows (without argument, <code>make_bin.bat</code> builds the <code>default</code> profile), or on Linux with</p>
+<p><code>source /opt/Xilinx/Vivado/2024.2/settings64.sh</code></p>
+<p><code>vivado -nolog -nojournal -mode batch -source red_pitaya_vivado.tcl -tclargs cordic build/cordic</code></p>
+<p>The compilation takes between 10 and 30 minutes. The results are written to <code>build/&lt;profile&gt;</code>; a build never overwrites the tested images in <code>bitstreams</code>. Check in the timing report that all timing constraints are met. To use the new image, stage it with</p>
+<p><code>python publish_fpga_profile.py cordic</code></p>
+<p>and load it with <code>Pyrpl(fpga_profile='cordic')</code>. The documentation page "Building the FPGA firmware" and the file <code>pyrpl/fpga/README.md</code> give the details.</p>
 </div>
 </div>
 </div>
@@ -7782,7 +7786,7 @@ If you do not have a working cross-compiler installed on your UserPC, you can al
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<h3 id="Unitary-tests-(optional)">Unitary tests (optional)<a class="anchor-link" href="#Unitary-tests-(optional)">¶</a></h3>
+<h3 id="Unit-tests-(optional)">Unit tests (optional)<a class="anchor-link" href="#Unit-tests-(optional)">¶</a></h3>
 </div>
 </div>
 </div>
@@ -7793,19 +7797,14 @@ If you do not have a working cross-compiler installed on your UserPC, you can al
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<p>In order to make sure that any recent changes do not affect prior functionality, a large number of automated tests have been implemented. Every push to the github repository is automatically installed tested on an empty virtual linux system. However, the testing server has currently no RedPitaya available to run tests directly on the FPGA. Therefore it is also useful to run these tests on your local machine in case you modified the code.</p>
-<p>Currently, the tests confirm that</p>
-<ul>
-<li>all pyrpl modules can be loaded in python</li>
-<li>all designated registers can be read and written</li>
-<li>future: functionality of all major submodules against reference benchmarks</li>
-</ul>
-<p>To run the test, navigate in command line into the pyrpl directory and type</p>
-<p><code>set REDPITAYA=192.168.1.100</code> (in windows) or</p>
-<p><code>export REDPITAYA=192.168.1.100</code> (in linux)</p>
-<p><code>python setup.py nosetests</code></p>
-<p>The first command tells the test at which IP address it can find a RedPitaya. The last command runs the actual test. After a few seconds, there should be some output saying that the software has passed more than 140 tests.</p>
-<p>After you have implemented additional features, you are encouraged to add unitary tests to consolidate the changes. If you immediately validate your changes with unitary tests, this will result in a huge productivity improvement for you. You can find all test files in the folder <code>pyrpl/pyrpl/test</code>, and the existing examples (notably <code>test_example.py</code>) should give you a good point to start. As long as you add a function starting with 'test_' in one of these files, your test should automatically run along with the others. As you add more tests, you will see the number of total tests increase when you run the test launcher.</p>
+<p>In order to make sure that any recent changes do not affect prior functionality, a large number of automated tests have been implemented, in the folder <code>pyrpl/test</code>. The continuous integration runs them for every push to the GitHub repository: the tests that need no RedPitaya on every supported python version, and the hardware tests on a RedPitaya, for every FPGA profile. It is also useful to run these tests on your local machine in case you modified the code. From the root of the repository, type</p>
+<p><code>pytest pyrpl/test</code></p>
+<p>Without a RedPitaya, this runs the tests that need no hardware, and the hardware tests that also pass on the simulated RedPitaya. To run all the tests on your RedPitaya, set its hostname first:</p>
+<p><code>set REDPITAYA_HOSTNAME=rp-xxxxxx.local</code> (in windows) or</p>
+<p><code>export REDPITAYA_HOSTNAME=rp-xxxxxx.local</code> (in linux)</p>
+<p><code>pytest pyrpl/test</code></p>
+<p>Use <code>pytest pyrpl/test -m hardware</code> to run only the hardware tests. The variable <code>REDPITAYA_FPGA_PROFILE</code> selects the FPGA profile to test (<code>default</code> when unset).</p>
+<p>After you have implemented additional features, you are encouraged to add unit tests to consolidate the changes. If you immediately validate your changes with unit tests, this will result in a huge productivity improvement for you. You can find all test files in the folder <code>pyrpl/test</code>, and the existing examples (notably <code>test_example.py</code>) should give you a good point to start. As long as you add a function starting with 'test_' in one of these files, your test should automatically run along with the others. The documentation page "Unittests" describes the rules that the hardware tests must follow.</p>
 </div>
 </div>
 </div>
@@ -7827,12 +7826,14 @@ If you do not have a working cross-compiler installed on your UserPC, you can al
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<p>As soon as the code will have reached version 0.9.0.3 (high-level unitary tests implemented and passing, approx. end of May 2016), we will consider the master branch of the github repository as the stable pre-release version. The goal is that the master branch will guarantee functionality at all times.</p>
-<p>Any changes to the code, if they do not pass the unitary tests or have not been tested, are to be submitted as pull-requests in order not to endanger the stability of the master branch. We will briefly desribe how to properly submit your changes in that scenario.</p>
-<p>Let's say you already changed the code of your local clone of pyrpl. Instead of directly committing the change to the master branch, you should create your own branch. In the windows application of github, when you are looking at the pyrpl repository, there is a small symbol looking like a steet bifurcation in the upper left corner, that says "Create new branch" when you hold the cursor over it. Click it and enter the name of your branch "leos development branch" or similar. The program will automatically switch to that branch. Now you can commit your changes, and then hit the "publish" or "sync" button in the upper right. That will upload your changes so everyone can see and test them.</p>
-<p>You can continue working on your branch, add more commits and sync them with the online repository until your change is working. If the master branch has changed in the meantime, just click 'sync' to download them, and then the button "update from master" (upper left corner of the window) that will insert the most recent changes of the master branch into your branch. If the button doesn't work, that means that there are no changes available. This way you can benefit from the updates of the stable pre-release version, as long as they don't conflict with the changes you have been working on. If there are conflicts, github will wait for you to resolve them. In case you have been recompiling the fpga, there will always be a conflict w.r.t. the file 'red_pitaya.bin' (since it is a binary file, github cannot simply merge the differences you implemented). The best way to deal with this problem is to recompile the fpga bitfile after the 'update from master'. This way the binary file in your repository will correspond to the fpga code of the merged verilog files, and github will understand from the most recent modification date of the file that your local version of red_pitaya.bin is the one to keep.</p>
-<p>At some point, you might want to insert your changes into the master branch, because they have been well-tested and are going to be useful for everyone else, too. To do so, after having committed and synced all recent changes to your branch, click on "Pull request" in the upper right corner, enter a title and description concerning the changes you have made, and click "Send pull request". Now your job is done. I will review and test the modifications of your code once again, possibly fix incompatibility issues, and merge it into the master branch once all is well. After the merge, you can delete your development branch. If you plan to continue working on related changes, you can also keep the branch and send pull requests later on. If you plan to work on a different feature, I recommend you create a new branch with a name related to the new feature, since this will make the evolution history of the feature more understandable for others. Or, if you would like to go back to following the master branch, click on the little downward arrow besides the name of your branch close to the street bifurcation symbol in the upper left of the github window. You will be able to choose which branch to work on, and to select master.</p>
-<p>Let's all try to stick to this protocol. It might seem a little complicated at first, but you will quikly appreciate the fact that other people's mistakes won't be able to endanger your working code, and that by following the commits of the master branch alone, you will realize if an update is incompatible with your work.</p>
+<p>The <code>main</code> branch of the <a href="https://github.com/pyrpl-fpga/pyrpl">GitHub repository</a> is the stable version. Changes to the code are submitted as pull requests to this branch:</p>
+<ol>
+<li>Fork the repository on GitHub and clone your fork.</li>
+<li>Create a branch for your change, with a name related to the feature: <code>git switch -c my-feature</code>.</li>
+<li>Commit your changes, together with their tests (see above), and push the branch to your fork.</li>
+<li>Open a pull request against <code>main</code>, with a title and a description of the changes. The continuous integration runs the tests on it, and the maintainers review it before merging.</li>
+</ol>
+<p>If <code>main</code> changes in the meantime, merge it into your branch (<code>git fetch upstream</code> then <code>git merge upstream/main</code>) and resolve the conflicts. Binary files such as the FPGA images cannot be merged: if you changed the FPGA code, rebuild the images after the merge, so that they correspond to the merged Verilog files.</p>
 </div>
 </div>
 </div>
@@ -7854,58 +7855,7 @@ If you do not have a working cross-compiler installed on your UserPC, you can al
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<p>If the installation went well, you should now be able to load the package in python. If that works you can pass directly to the next section 'Connecting to the RedPitaya'.</p>
-</div>
-</div>
-</div>
-</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell jp-mod-noOutputs">
-<div class="jp-Cell-inputWrapper" tabindex="0">
-<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
-</div>
-<div class="jp-InputArea jp-Cell-inputArea">
-<div class="jp-InputPrompt jp-InputArea-prompt">In [ ]:</div>
-<div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
-<div class="cm-editor cm-s-jupyter">
-<div class="highlight hl-ipython3"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">pyrpl</span><span class="w"> </span><span class="kn">import</span> <span class="n">Pyrpl</span>
-</pre></div>
-</div>
-</div>
-</div>
-</div>
-</div>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell">
-<div class="jp-Cell-inputWrapper" tabindex="0">
-<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
-</div>
-<div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
-</div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<p>Sometimes, python has problems finding the path to pyrplockbox. In that case you should add the pyrplockbox directory to your pythonpath environment variable (<a href="http://stackoverflow.com/questions/3402168/permanently-add-a-directory-to-pythonpath">http://stackoverflow.com/questions/3402168/permanently-add-a-directory-to-pythonpath</a>). If you do not know how to do that, just manually navigate the ipython console to the directory, for example:</p>
-</div>
-</div>
-</div>
-</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell jp-mod-noOutputs">
-<div class="jp-Cell-inputWrapper" tabindex="0">
-<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
-</div>
-<div class="jp-InputArea jp-Cell-inputArea">
-<div class="jp-InputPrompt jp-InputArea-prompt">In [ ]:</div>
-<div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
-<div class="cm-editor cm-s-jupyter">
-<div class="highlight hl-ipython3"><pre><span></span><span class="c1">#no-test</span>
-<span class="n">cd</span> <span class="n">c</span><span class="p">:</span>\<span class="n">lneuhaus</span>\<span class="n">github</span>\<span class="n">pyrpl</span>
-</pre></div>
-</div>
-</div>
-</div>
-</div>
-</div>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell">
-<div class="jp-Cell-inputWrapper" tabindex="0">
-<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
-</div>
-<div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
-</div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<p>Now retry to load the module. It should really work now.</p>
+<p>If the installation went well, you should now be able to load the package in python:</p>
 </div>
 </div>
 </div>
@@ -7941,8 +7891,8 @@ If you do not have a working cross-compiler installed on your UserPC, you can al
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<p>You should have a working SD card (any version of the SD card content is okay) in your RedPitaya (for instructions see <a href="http://redpitaya.com/quick-start/">http://redpitaya.com/quick-start/</a>). The RedPitaya should be connected via ethernet to your computer. To set this up, there is plenty of instructions on the RedPitaya website (<a href="http://redpitaya.com/quick-start/">http://redpitaya.com/quick-start/</a>). If you type the ip address of your module in a browser, you should be able to start the different apps from the manufacturer. The default address is <a href="http://192.168.1.100">http://192.168.1.100</a>.
-If this works, we can load the python interface of pyrplockbox by specifying the RedPitaya's ip address. If you leave the HOSTNAME blanck, a popup window will open up to let you choose among the various connected Redpitayas on your local network.</p>
+<p>You should have a working SD card with the official RedPitaya OS in your RedPitaya (follow the quick-start steps of the <a href="https://redpitaya.readthedocs.io/">RedPitaya documentation</a>). The RedPitaya should be connected via ethernet to your computer or to your local network. If you type its address in a browser, for example <code>rp-xxxxxx.local</code> where <code>xxxxxx</code> are the last 6 characters of its MAC address, you should be able to start the different apps from the manufacturer.</p>
+<p>If this works, we can load the python interface of pyrpl by specifying the RedPitaya's hostname or ip address. If you leave the HOSTNAME blank, a popup window will open up to let you choose among the various RedPitayas connected to your local network.</p>
 </div>
 </div>
 </div>
@@ -7971,7 +7921,8 @@ If this works, we can load the python interface of pyrplockbox by specifying the
 <div class="cm-editor cm-s-jupyter">
 <div class="highlight hl-ipython3"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">pyrpl</span><span class="w"> </span><span class="kn">import</span> <span class="n">Pyrpl</span>
 <span class="n">p</span> <span class="o">=</span> <span class="n">Pyrpl</span><span class="p">(</span><span class="n">config</span><span class="o">=</span><span class="s1">''</span><span class="p">,</span>  <span class="c1"># do not use a config file</span>
-          <span class="c1">#config='tutorial',  # this would continuously save the current redpitaya state to a file "tutorial.yml" </span>
+          <span class="c1">#config='tutorial',  # this would continuously save the current redpitaya state to a file "tutorial.yml"</span>
+          <span class="c1">#fpga_profile='cordic',  # this would load another FPGA profile than 'default'</span>
           <span class="n">hostname</span><span class="o">=</span><span class="n">HOSTNAME</span><span class="p">)</span>
 </pre></div>
 </div>
@@ -7985,7 +7936,7 @@ If this works, we can load the python interface of pyrplockbox by specifying the
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<p>If you see at least one '&gt;' symbol, your computer has successfully connected to your RedPitaya via SSH. This means that your connection works. The message 'Server application started on port 2222' means that your computer has sucessfully installed and started a server application on your RedPitaya. Once you get 'Client started with success', your python session has successfully connected to that server and all things are in place to get started.</p>
+<p>When it starts, PyRPL connects to your RedPitaya via SSH, loads the FPGA design, then installs and starts a small server application on the RedPitaya. Once your python session has connected to that server, all things are in place to get started. If something goes wrong, the log messages tell you which step failed.</p>
 </div>
 </div>
 </div>
@@ -8022,7 +7973,7 @@ If this works, we can load the python interface of pyrplockbox by specifying the
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<p>With the last command, you have successfully retrieved a value from an FPGA register. This operation takes about 300 µs on my computer. So there is enough time to repeat the reading n times.</p>
+<p>With the last command, you have successfully retrieved a value from an FPGA register. This operation takes a few hundred µs over a local ethernet connection. So there is enough time to repeat the reading n times.</p>
 </div>
 </div>
 </div>
@@ -8037,18 +7988,18 @@ If this works, we can load the python interface of pyrplockbox by specifying the
 <div class="highlight hl-ipython3"><pre><span></span><span class="c1">#see how the adc reading fluctuates over time</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">time</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">matplotlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">pyplot</span> <span class="k">as</span> <span class="n">plt</span>
-<span class="n">times</span><span class="p">,</span><span class="n">data</span> <span class="o">=</span> <span class="p">[],[]</span>
+<span class="n">times</span><span class="p">,</span> <span class="n">data</span> <span class="o">=</span> <span class="p">[],</span> <span class="p">[]</span>
 <span class="n">t0</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">()</span>
 <span class="n">n</span> <span class="o">=</span> <span class="mi">3000</span>
 <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">n</span><span class="p">):</span>
-    <span class="n">times</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">()</span><span class="o">-</span><span class="n">t0</span><span class="p">)</span>
+    <span class="n">times</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">()</span> <span class="o">-</span> <span class="n">t0</span><span class="p">)</span>
     <span class="n">data</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">p</span><span class="o">.</span><span class="n">rp</span><span class="o">.</span><span class="n">scope</span><span class="o">.</span><span class="n">voltage_in1</span><span class="p">)</span>
 <span class="nb">print</span><span class="p">(</span><span class="s2">"Rough time to read one FPGA register: "</span><span class="p">,</span> <span class="p">(</span><span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">()</span><span class="o">-</span><span class="n">t0</span><span class="p">)</span><span class="o">/</span><span class="n">n</span><span class="o">*</span><span class="mf">1e6</span><span class="p">,</span> <span class="s2">"µs"</span><span class="p">)</span>
 <span class="o">%</span><span class="k">matplotlib</span> inline
-<span class="n">f</span><span class="p">,</span> <span class="n">axarr</span> <span class="o">=</span> <span class="n">plt</span><span class="o">.</span><span class="n">subplots</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="mi">2</span><span class="p">,</span> <span class="n">sharey</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="n">f</span><span class="p">,</span> <span class="n">axarr</span> <span class="o">=</span> <span class="n">plt</span><span class="o">.</span><span class="n">subplots</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="n">sharey</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 <span class="n">axarr</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">times</span><span class="p">,</span> <span class="n">data</span><span class="p">,</span> <span class="s2">"+"</span><span class="p">);</span>
 <span class="n">axarr</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">set_title</span><span class="p">(</span><span class="s2">"ADC voltage vs time"</span><span class="p">);</span>
-<span class="n">axarr</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">hist</span><span class="p">(</span><span class="n">data</span><span class="p">,</span> <span class="n">bins</span><span class="o">=</span><span class="mi">10</span><span class="p">,</span><span class="n">density</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">orientation</span><span class="o">=</span><span class="s2">"horizontal"</span><span class="p">);</span>
+<span class="n">axarr</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">hist</span><span class="p">(</span><span class="n">data</span><span class="p">,</span> <span class="n">bins</span><span class="o">=</span><span class="mi">10</span><span class="p">,</span> <span class="n">density</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">orientation</span><span class="o">=</span><span class="s2">"horizontal"</span><span class="p">);</span>
 <span class="n">axarr</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">set_title</span><span class="p">(</span><span class="s2">"ADC voltage histogram"</span><span class="p">);</span>
 </pre></div>
 </div>
@@ -8062,7 +8013,7 @@ If this works, we can load the python interface of pyrplockbox by specifying the
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<p>You see that the input values are not exactly zero. This is normal with all RedPitayas as some offsets are hard to keep zero when the environment changes (temperature etc.). So we will have to compensate for the offsets with our software. Another thing is that you see quite a bit of scatter beetween the points - almost as much that you do not see that the datapoints are quantized. The conclusion here is that the input noise is typically not totally negligible. Therefore we will need to use every trick at hand to get optimal noise performance.</p>
+<p>You see that the input values are not exactly zero. This is normal with all RedPitayas as some offsets are hard to keep zero when the environment changes (temperature etc.). So we will have to compensate for the offsets with our software. Another thing is that you see quite a bit of scatter between the points - almost as much that you do not see that the datapoints are quantized. The conclusion here is that the input noise is typically not totally negligible. Therefore we will need to use every trick at hand to get optimal noise performance.</p>
 <p>After reading from the RedPitaya, let's now try to write to the register controlling the first 8 yellow LED's on the board. The number written to the LED register is displayed on the LED array in binary representation. You should see some fast flashing of the yellow leds for a few seconds when you execute the next block.</p>
 </div>
 </div>
@@ -8139,7 +8090,7 @@ If this works, we can load the python interface of pyrplockbox by specifying the
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<p>Let's now look a bit closer at the class RedPitaya. Besides managing the communication with your board, it contains different modules that represent the different sections of the FPGA. You already encountered two of them in the example above: "hk" and "scope". Here is the full list of modules:</p>
+<p>Let's now look a bit closer at the class RedPitaya. Besides managing the communication with your board, it contains different modules that represent the different sections of the FPGA. You already encountered two of them in the example above: "hk" and "scope". Here is the list of modules of the <code>default</code> FPGA profile:</p>
 </div>
 </div>
 </div>
@@ -8156,11 +8107,12 @@ If this works, we can load the python interface of pyrplockbox by specifying the
 <span class="n">r</span><span class="o">.</span><span class="n">ams</span> <span class="c1">#"analog mixed signals" = auxiliary ADCs and DACs.</span>
 
 <span class="n">r</span><span class="o">.</span><span class="n">scope</span> <span class="c1">#oscilloscope interface</span>
+<span class="n">r</span><span class="o">.</span><span class="n">sampler</span> <span class="c1">#reads the instantaneous value of any signal</span>
 
 <span class="n">r</span><span class="o">.</span><span class="n">asg0</span> <span class="c1">#"arbitrary signal generator" channel 1</span>
 <span class="n">r</span><span class="o">.</span><span class="n">asg1</span> <span class="c1">#"arbitrary signal generator" channel 2</span>
 
-<span class="n">r</span><span class="o">.</span><span class="n">pid0</span> <span class="c1">#first of four PID modules</span>
+<span class="n">r</span><span class="o">.</span><span class="n">pid0</span> <span class="c1">#first of three PID modules</span>
 <span class="n">r</span><span class="o">.</span><span class="n">pid1</span>
 <span class="n">r</span><span class="o">.</span><span class="n">pid2</span>
 
@@ -8168,7 +8120,37 @@ If this works, we can load the python interface of pyrplockbox by specifying the
 <span class="n">r</span><span class="o">.</span><span class="n">iq1</span>
 <span class="n">r</span><span class="o">.</span><span class="n">iq2</span>
 
-<span class="n">r</span><span class="o">.</span><span class="n">iir</span> <span class="c1">#"infinite impules response" filter module that can realize complex transfer functions</span>
+<span class="n">r</span><span class="o">.</span><span class="n">iir</span> <span class="c1">#"infinite impulse response" filter module that can realize complex transfer functions</span>
+
+<span class="n">r</span><span class="o">.</span><span class="n">trig</span> <span class="c1">#trigger module, to timestamp events or trigger other modules</span>
+<span class="n">r</span><span class="o">.</span><span class="n">pwm0</span> <span class="c1">#slow analog outputs (pulse-width modulated) of the extension connector</span>
+<span class="n">r</span><span class="o">.</span><span class="n">pwm1</span>
+</pre></div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
+</div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
+<p>The other FPGA profiles replace some of these modules: for example, the <code>cordic</code> profiles replace the IIR module by a CORDIC module (<code>r.cordic</code>, which computes the amplitude and phase of a pair of signals), the <code>arithmetic</code> profile by a module that computes polynomials, products and ratios of two signals (<code>r.arithmetic</code>). The FPGA profile that is loaded, and its features, are given by:</p>
+</div>
+</div>
+</div>
+</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell jp-mod-noOutputs">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea">
+<div class="jp-InputPrompt jp-InputArea-prompt">In [ ]:</div>
+<div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
+<div class="cm-editor cm-s-jupyter">
+<div class="highlight hl-ipython3"><pre><span></span><span class="nb">print</span><span class="p">(</span><span class="s2">"FPGA profile:"</span><span class="p">,</span> <span class="n">r</span><span class="o">.</span><span class="n">fpga_profile</span><span class="o">.</span><span class="n">id</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"Capabilities:"</span><span class="p">,</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">r</span><span class="o">.</span><span class="n">fpga_profile</span><span class="o">.</span><span class="n">capabilities</span><span class="p">))</span>
 </pre></div>
 </div>
 </div>
@@ -8192,7 +8174,7 @@ If this works, we can load the python interface of pyrplockbox by specifying the
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<h3 id="Arbitrary-Signal-Generator">Arbitrary Signal Generator<a class="anchor-link" href="#Arbitrary-Signal-Generator">¶</a></h3>
+<h4 id="Arbitrary-Signal-Generator">Arbitrary Signal Generator<a class="anchor-link" href="#Arbitrary-Signal-Generator">¶</a></h4>
 </div>
 </div>
 </div>
@@ -8203,7 +8185,7 @@ If this works, we can load the python interface of pyrplockbox by specifying the
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<p>There are two Arbitrary Signal Generator modules: asg1 and asg2. For these modules, any waveform composed of $2^{14}$ programmable points is sent to the output with arbitrary frequency and start phase upon a trigger event.</p>
+<p>There are two Arbitrary Signal Generator modules: asg0 and asg1. For these modules, any waveform composed of $2^{14}$ programmable points is sent to the output with arbitrary frequency and start phase upon a trigger event.</p>
 </div>
 </div>
 </div>
@@ -8216,8 +8198,8 @@ If this works, we can load the python interface of pyrplockbox by specifying the
 <div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="cm-editor cm-s-jupyter">
 <div class="highlight hl-ipython3"><pre><span></span><span class="n">asg</span> <span class="o">=</span> <span class="n">r</span><span class="o">.</span><span class="n">asg0</span> <span class="c1"># make a shortcut</span>
-<span class="nb">print</span><span class="p">(</span><span class="s2">"Trigger sources:"</span><span class="p">,</span> <span class="n">asg</span><span class="o">.</span><span class="n">trigger_sources</span><span class="p">)</span>
-<span class="nb">print</span><span class="p">(</span><span class="s2">"Output options: "</span><span class="p">,</span> <span class="n">asg</span><span class="o">.</span><span class="n">output_directs</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"Trigger sources:"</span><span class="p">,</span> <span class="n">asg</span><span class="o">.</span><span class="n">trigger_source_options</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"Output options: "</span><span class="p">,</span> <span class="n">asg</span><span class="o">.</span><span class="n">output_direct_options</span><span class="p">)</span>
 </pre></div>
 </div>
 </div>
@@ -8230,7 +8212,7 @@ If this works, we can load the python interface of pyrplockbox by specifying the
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<p>Let's set up the ASG to output a sawtooth signal of amplitude 0.8 V (peak-to-peak 1.6 V) at 1 MHz on output 2:</p>
+<p>Let's set up the ASG to output a sawtooth signal of amplitude 0.8 V (peak-to-peak 1.6 V) at 200 kHz on output 2:</p>
 </div>
 </div>
 </div>
@@ -8243,7 +8225,7 @@ If this works, we can load the python interface of pyrplockbox by specifying the
 <div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="cm-editor cm-s-jupyter">
 <div class="highlight hl-ipython3"><pre><span></span><span class="n">asg</span><span class="o">.</span><span class="n">output_direct</span> <span class="o">=</span> <span class="s1">'out2'</span>
-<span class="n">asg</span><span class="o">.</span><span class="n">setup</span><span class="p">(</span><span class="n">waveform</span><span class="o">=</span><span class="s1">'halframp'</span><span class="p">,</span> <span class="n">frequency</span><span class="o">=</span><span class="mf">20e4</span><span class="p">,</span> <span class="n">amplitude</span><span class="o">=</span><span class="mf">0.8</span><span class="p">,</span> <span class="n">offset</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">trigger_source</span><span class="o">=</span><span class="s1">'immediately'</span><span class="p">)</span>
+<span class="n">asg</span><span class="o">.</span><span class="n">setup</span><span class="p">(</span><span class="n">waveform</span><span class="o">=</span><span class="s1">'halframp'</span><span class="p">,</span> <span class="n">frequency</span><span class="o">=</span><span class="mf">200e3</span><span class="p">,</span> <span class="n">amplitude</span><span class="o">=</span><span class="mf">0.8</span><span class="p">,</span> <span class="n">offset</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">trigger_source</span><span class="o">=</span><span class="s1">'immediately'</span><span class="p">)</span>
 </pre></div>
 </div>
 </div>
@@ -8256,7 +8238,7 @@ If this works, we can load the python interface of pyrplockbox by specifying the
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<h3 id="Oscilloscope">Oscilloscope<a class="anchor-link" href="#Oscilloscope">¶</a></h3>
+<h4 id="Oscilloscope">Oscilloscope<a class="anchor-link" href="#Oscilloscope">¶</a></h4>
 </div>
 </div>
 </div>
@@ -8280,23 +8262,10 @@ If this works, we can load the python interface of pyrplockbox by specifying the
 <div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="cm-editor cm-s-jupyter">
 <div class="highlight hl-ipython3"><pre><span></span><span class="n">s</span> <span class="o">=</span> <span class="n">p</span><span class="o">.</span><span class="n">rp</span><span class="o">.</span><span class="n">scope</span> <span class="c1"># shortcut</span>
-<span class="nb">print</span><span class="p">(</span><span class="s2">"Available decimation factors:"</span><span class="p">,</span> <span class="n">s</span><span class="o">.</span><span class="n">decimations</span><span class="p">)</span>
-<span class="nb">print</span><span class="p">(</span><span class="s2">"Trigger sources:"</span><span class="p">,</span> <span class="n">s</span><span class="o">.</span><span class="n">trigger_sources</span><span class="p">)</span>
-<span class="nb">print</span><span class="p">(</span><span class="s2">"Available inputs: "</span><span class="p">,</span> <span class="n">s</span><span class="o">.</span><span class="n">inputs</span><span class="p">)</span>
-</pre></div>
-</div>
-</div>
-</div>
-</div>
-</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell jp-mod-noOutputs">
-<div class="jp-Cell-inputWrapper" tabindex="0">
-<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
-</div>
-<div class="jp-InputArea jp-Cell-inputArea">
-<div class="jp-InputPrompt jp-InputArea-prompt">In [ ]:</div>
-<div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
-<div class="cm-editor cm-s-jupyter">
-<div class="highlight hl-ipython3"><pre><span></span><span class="n">s</span><span class="o">.</span><span class="n">inputs</span>
+<span class="c1"># every multiple-choice setting &lt;name&gt; lists its options in &lt;name&gt;_options</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"Available decimation factors:"</span><span class="p">,</span> <span class="n">s</span><span class="o">.</span><span class="n">decimation_options</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"Trigger sources:"</span><span class="p">,</span> <span class="n">s</span><span class="o">.</span><span class="n">trigger_source_options</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"Available inputs: "</span><span class="p">,</span> <span class="n">s</span><span class="o">.</span><span class="n">input1_options</span><span class="p">)</span>
 </pre></div>
 </div>
 </div>
@@ -8322,35 +8291,35 @@ If this works, we can load the python interface of pyrplockbox by specifying the
 <div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="cm-editor cm-s-jupyter">
 <div class="highlight hl-ipython3"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">pyrpl.async_utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">sleep</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">pyrpl</span><span class="w"> </span><span class="kn">import</span> <span class="n">RedPitaya</span>
 
 <span class="c1">#reload everything</span>
 <span class="n">r</span> <span class="o">=</span> <span class="n">p</span><span class="o">.</span><span class="n">rp</span> <span class="c1">#redpitaya object</span>
 <span class="n">asg</span> <span class="o">=</span> <span class="n">r</span><span class="o">.</span><span class="n">asg1</span>
 <span class="n">s</span> <span class="o">=</span> <span class="n">r</span><span class="o">.</span><span class="n">scope</span>
 
-<span class="c1"># turn off asg so the scope has a chance to measure its "off-state" as well </span>
-<span class="n">asg</span><span class="o">.</span><span class="n">output_direct</span> <span class="o">=</span> <span class="s2">"off"</span>
+<span class="c1"># set the asg to 0 V so the scope has a chance to measure its "off-state" as well</span>
+<span class="c1"># (output_direct = "off" only disconnects the analog output: the scope and the pid</span>
+<span class="c1"># would still see the signal that the asg was generating before)</span>
+<span class="n">asg</span><span class="o">.</span><span class="n">setup</span><span class="p">(</span><span class="n">waveform</span><span class="o">=</span><span class="s1">'dc'</span><span class="p">,</span> <span class="n">offset</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">output_direct</span><span class="o">=</span><span class="s1">'off'</span><span class="p">,</span> <span class="n">trigger_source</span><span class="o">=</span><span class="s1">'immediately'</span><span class="p">)</span>
 
 <span class="c1"># setup scope</span>
 <span class="n">s</span><span class="o">.</span><span class="n">input1</span> <span class="o">=</span> <span class="s1">'asg1'</span>
 
 <span class="c1"># pass asg signal through pid0 with a simple integrator - just for fun (detailed explanations for pid will follow)</span>
-<span class="n">r</span><span class="o">.</span><span class="n">pid0</span><span class="o">.</span><span class="n">input</span> <span class="o">=</span> <span class="s1">'asg1'</span> 
+<span class="n">r</span><span class="o">.</span><span class="n">pid0</span><span class="o">.</span><span class="n">input</span> <span class="o">=</span> <span class="s1">'asg1'</span>
 <span class="n">r</span><span class="o">.</span><span class="n">pid0</span><span class="o">.</span><span class="n">ival</span> <span class="o">=</span> <span class="mi">0</span> <span class="c1"># reset the integrator to zero</span>
 <span class="n">r</span><span class="o">.</span><span class="n">pid0</span><span class="o">.</span><span class="n">i</span> <span class="o">=</span> <span class="mi">1000</span> <span class="c1"># unity gain frequency of 1000 hz</span>
 <span class="n">r</span><span class="o">.</span><span class="n">pid0</span><span class="o">.</span><span class="n">p</span> <span class="o">=</span> <span class="mf">1.0</span> <span class="c1"># proportional gain of 1.0</span>
-<span class="n">r</span><span class="o">.</span><span class="n">pid0</span><span class="o">.</span><span class="n">inputfilter</span> <span class="o">=</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span><span class="mi">0</span><span class="p">,</span><span class="mi">0</span><span class="p">,</span><span class="mi">0</span><span class="p">]</span> <span class="c1"># leave input filter disabled for now</span>
 
 <span class="c1"># show pid output on channel2</span>
 <span class="n">s</span><span class="o">.</span><span class="n">input2</span> <span class="o">=</span> <span class="s1">'pid0'</span>
 
 <span class="c1"># trig at zero volt crossing</span>
-<span class="n">s</span><span class="o">.</span><span class="n">threshold</span> <span class="o">=</span> <span class="mi">0</span> 
+<span class="n">s</span><span class="o">.</span><span class="n">threshold</span> <span class="o">=</span> <span class="mi">0</span>
 
-<span class="c1"># positive/negative slope is detected by waiting for input to </span>
-<span class="c1"># sweept through hysteresis around the trigger threshold in </span>
-<span class="c1"># the right direction </span>
+<span class="c1"># positive/negative slope is detected by waiting for input to</span>
+<span class="c1"># sweept through hysteresis around the trigger threshold in</span>
+<span class="c1"># the right direction</span>
 <span class="n">s</span><span class="o">.</span><span class="n">hysteresis</span> <span class="o">=</span> <span class="mf">0.01</span>
 
 <span class="c1"># trigger on the input signal positive slope</span>
@@ -8372,7 +8341,7 @@ If this works, we can load the python interface of pyrplockbox by specifying the
 <span class="nb">print</span><span class="p">(</span><span class="s2">"Curve ready:"</span><span class="p">,</span> <span class="n">s</span><span class="o">.</span><span class="n">curve_ready</span><span class="p">())</span> <span class="c1"># trigger should still be armed</span>
 
 <span class="c1"># turn on asg and leave enough time for the scope to record the data</span>
-<span class="n">asg</span><span class="o">.</span><span class="n">setup</span><span class="p">(</span><span class="n">frequency</span><span class="o">=</span><span class="mf">1e3</span><span class="p">,</span> <span class="n">amplitude</span><span class="o">=</span><span class="mf">0.3</span><span class="p">,</span> <span class="n">start_phase</span><span class="o">=</span><span class="mi">90</span><span class="p">,</span> <span class="n">waveform</span><span class="o">=</span><span class="s1">'halframp'</span><span class="p">,</span> <span class="n">trigger_source</span><span class="o">=</span><span class="s1">'immediately'</span><span class="p">)</span>
+<span class="n">asg</span><span class="o">.</span><span class="n">setup</span><span class="p">(</span><span class="n">frequency</span><span class="o">=</span><span class="mf">1e3</span><span class="p">,</span> <span class="n">amplitude</span><span class="o">=</span><span class="mf">0.3</span><span class="p">,</span> <span class="n">offset</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">start_phase</span><span class="o">=</span><span class="mi">90</span><span class="p">,</span> <span class="n">waveform</span><span class="o">=</span><span class="s1">'halframp'</span><span class="p">,</span> <span class="n">trigger_source</span><span class="o">=</span><span class="s1">'immediately'</span><span class="p">)</span>
 <span class="n">sleep</span><span class="p">(</span><span class="mf">0.010</span><span class="p">)</span>
 
 <span class="c1"># check that the trigger has been disarmed</span>
@@ -8380,9 +8349,11 @@ If this works, we can load the python interface of pyrplockbox by specifying the
 <span class="nb">print</span><span class="p">(</span><span class="s2">"Curve ready:"</span><span class="p">,</span> <span class="n">s</span><span class="o">.</span><span class="n">curve_ready</span><span class="p">())</span>
 <span class="nb">print</span><span class="p">(</span><span class="s2">"Trigger event age [ms]:"</span><span class="p">,</span><span class="mf">8e-9</span><span class="o">*</span><span class="p">((</span><span class="n">s</span><span class="o">.</span><span class="n">current_timestamp</span><span class="o">&amp;</span><span class="mh">0xFFFFFFFFFFFFFFFF</span><span class="p">)</span> <span class="o">-</span> <span class="n">s</span><span class="o">.</span><span class="n">trigger_timestamp</span><span class="p">)</span><span class="o">*</span><span class="mi">1000</span><span class="p">)</span>
 
+<span class="c1"># wait for the end of the acquisition: in a notebook, await the future</span>
+<span class="c1"># (in a python script, use pyrpl.async_utils.wait(curve) instead)</span>
+<span class="n">curve</span> <span class="o">=</span> <span class="k">await</span> <span class="n">curve</span>
+
 <span class="c1"># plot the data</span>
-<span class="o">%</span><span class="k">matplotlib</span> inline
-<span class="n">curve</span> <span class="o">=</span> <span class="n">curve</span><span class="o">.</span><span class="n">result</span><span class="p">()</span>
 <span class="n">plt</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">s</span><span class="o">.</span><span class="n">times</span><span class="o">*</span><span class="mf">1e3</span><span class="p">,</span> <span class="n">curve</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">s</span><span class="o">.</span><span class="n">times</span><span class="o">*</span><span class="mf">1e3</span><span class="p">,</span> <span class="n">curve</span><span class="p">[</span><span class="mi">1</span><span class="p">]);</span>
 <span class="n">plt</span><span class="o">.</span><span class="n">xlabel</span><span class="p">(</span><span class="s2">"Time [ms]"</span><span class="p">);</span>
 <span class="n">plt</span><span class="o">.</span><span class="n">ylabel</span><span class="p">(</span><span class="s2">"Voltage"</span><span class="p">);</span>
@@ -8418,7 +8389,7 @@ If this works, we can load the python interface of pyrplockbox by specifying the
 <span class="nb">print</span><span class="p">(</span><span class="s2">"Averaging:"</span><span class="p">,</span><span class="n">s</span><span class="o">.</span><span class="n">average</span><span class="p">)</span>
 <span class="nb">print</span><span class="p">(</span><span class="s2">"Trigger delay [s]:"</span><span class="p">,</span><span class="n">s</span><span class="o">.</span><span class="n">trigger_delay</span><span class="p">)</span>
 <span class="nb">print</span><span class="p">(</span><span class="s2">"Trace duration [s]: "</span><span class="p">,</span><span class="n">s</span><span class="o">.</span><span class="n">duration</span><span class="p">)</span>
-<span class="nb">print</span><span class="p">(</span><span class="s2">"Trigger hysteresis [V]"</span><span class="p">,</span> <span class="n">s</span><span class="o">.</span><span class="n">hysteresis_ch1</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"Trigger hysteresis [V]"</span><span class="p">,</span> <span class="n">s</span><span class="o">.</span><span class="n">hysteresis</span><span class="p">)</span>
 <span class="nb">print</span><span class="p">(</span><span class="s2">"Current scope time [cycles]:"</span><span class="p">,</span><span class="nb">hex</span><span class="p">(</span><span class="n">s</span><span class="o">.</span><span class="n">current_timestamp</span><span class="p">))</span>
 <span class="nb">print</span><span class="p">(</span><span class="s2">"Trigger time [cycles]:"</span><span class="p">,</span><span class="nb">hex</span><span class="p">(</span><span class="n">s</span><span class="o">.</span><span class="n">trigger_timestamp</span><span class="p">))</span>
 <span class="nb">print</span><span class="p">(</span><span class="s2">"Current voltage on channel 1 [V]:"</span><span class="p">,</span> <span class="n">r</span><span class="o">.</span><span class="n">scope</span><span class="o">.</span><span class="n">voltage_in1</span><span class="p">)</span>
@@ -8446,7 +8417,7 @@ If this works, we can load the python interface of pyrplockbox by specifying the
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<p>We have already seen some use of the pid module above. There are four PID modules available: pid0 to pid3.</p>
+<p>We have already seen some use of the pid module above. There are three PID modules available in the <code>default</code> profile: pid0 to pid2 (the <code>iir32</code> profile has two).</p>
 </div>
 </div>
 </div>
@@ -8458,7 +8429,7 @@ If this works, we can load the python interface of pyrplockbox by specifying the
 <div class="jp-InputPrompt jp-InputArea-prompt">In [ ]:</div>
 <div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="cm-editor cm-s-jupyter">
-<div class="highlight hl-ipython3"><pre><span></span><span class="nb">print</span><span class="p">(</span><span class="n">r</span><span class="o">.</span><span class="n">pid0</span><span class="o">.</span><span class="n">help</span><span class="p">())</span>
+<div class="highlight hl-ipython3"><pre><span></span>r.pid0.setup<span class="o">?</span>
 </pre></div>
 </div>
 </div>
@@ -8505,8 +8476,8 @@ If this works, we can load the python interface of pyrplockbox by specifying the
 <div class="highlight hl-ipython3"><pre><span></span><span class="c1"># small nonzero numbers set gain to minimum value - avoids rounding off to zero gain</span>
 <span class="n">pid</span><span class="o">.</span><span class="n">p</span> <span class="o">=</span> <span class="mf">1e-100</span>
 <span class="n">pid</span><span class="o">.</span><span class="n">i</span> <span class="o">=</span> <span class="mf">1e-100</span>
-<span class="nb">print</span><span class="p">(</span><span class="s2">"Minimum proportional gain: "</span><span class="p">,</span><span class="n">pid</span><span class="o">.</span><span class="n">p</span><span class="p">)</span>
-<span class="nb">print</span><span class="p">(</span><span class="s2">"Minimum integral unity-gain frequency [Hz]: "</span><span class="p">,</span><span class="n">pid</span><span class="o">.</span><span class="n">i</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"Minimum proportional gain: "</span><span class="p">,</span> <span class="n">pid</span><span class="o">.</span><span class="n">p</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"Minimum integral unity-gain frequency [Hz]: "</span><span class="p">,</span> <span class="n">pid</span><span class="o">.</span><span class="n">i</span><span class="p">)</span>
 </pre></div>
 </div>
 </div>
@@ -8523,8 +8494,8 @@ If this works, we can load the python interface of pyrplockbox by specifying the
 <div class="highlight hl-ipython3"><pre><span></span><span class="c1"># saturation at maximum values</span>
 <span class="n">pid</span><span class="o">.</span><span class="n">p</span> <span class="o">=</span> <span class="mf">1e100</span>
 <span class="n">pid</span><span class="o">.</span><span class="n">i</span> <span class="o">=</span> <span class="mf">1e100</span>
-<span class="nb">print</span><span class="p">(</span><span class="s2">"Maximum proportional gain: "</span><span class="p">,</span><span class="n">pid</span><span class="o">.</span><span class="n">p</span><span class="p">)</span>
-<span class="nb">print</span><span class="p">(</span><span class="s2">"Maximum integral unity-gain frequency [Hz]: "</span><span class="p">,</span><span class="n">pid</span><span class="o">.</span><span class="n">i</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"Maximum proportional gain: "</span><span class="p">,</span> <span class="n">pid</span><span class="o">.</span><span class="n">p</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"Maximum integral unity-gain frequency [Hz]: "</span><span class="p">,</span> <span class="n">pid</span><span class="o">.</span><span class="n">i</span><span class="p">)</span>
 </pre></div>
 </div>
 </div>
@@ -8557,13 +8528,13 @@ If this works, we can load the python interface of pyrplockbox by specifying the
 <span class="n">pid</span><span class="o">.</span><span class="n">input</span> <span class="o">=</span> <span class="s2">"asg1"</span>
 
 <span class="c1"># set asg to constant 0.1 Volts</span>
-<span class="n">r</span><span class="o">.</span><span class="n">asg1</span><span class="o">.</span><span class="n">setup</span><span class="p">(</span><span class="n">waveform</span><span class="o">=</span><span class="s2">"dc"</span><span class="p">,</span> <span class="n">offset</span> <span class="o">=</span> <span class="mf">0.1</span><span class="p">)</span>
+<span class="n">r</span><span class="o">.</span><span class="n">asg1</span><span class="o">.</span><span class="n">setup</span><span class="p">(</span><span class="n">waveform</span><span class="o">=</span><span class="s2">"dc"</span><span class="p">,</span> <span class="n">offset</span><span class="o">=</span><span class="mf">0.1</span><span class="p">)</span>
 
 <span class="c1"># set scope ch1 to pid0</span>
 <span class="n">r</span><span class="o">.</span><span class="n">scope</span><span class="o">.</span><span class="n">input1</span> <span class="o">=</span> <span class="s1">'pid0'</span>
 
 <span class="c1">#turn off the gains for now</span>
-<span class="n">pid</span><span class="o">.</span><span class="n">p</span><span class="p">,</span><span class="n">pid</span><span class="o">.</span><span class="n">i</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span>
+<span class="n">pid</span><span class="o">.</span><span class="n">p</span><span class="p">,</span> <span class="n">pid</span><span class="o">.</span><span class="n">i</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span>
 
 <span class="c1">#set integral value to zero</span>
 <span class="n">pid</span><span class="o">.</span><span class="n">ival</span> <span class="o">=</span> <span class="mi">0</span>
@@ -8586,7 +8557,6 @@ If this works, we can load the python interface of pyrplockbox by specifying the
 
 <span class="c1">#plot</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">matplotlib.pyplot</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">plt</span>
-<span class="o">%</span><span class="k">matplotlib</span> inline
 <span class="n">times</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">times</span><span class="p">)</span><span class="o">-</span><span class="nb">min</span><span class="p">(</span><span class="n">times</span><span class="p">)</span>
 <span class="n">plt</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">times</span><span class="p">,</span><span class="n">ivals</span><span class="p">,</span><span class="n">times</span><span class="p">,</span><span class="n">outputs</span><span class="p">);</span>
 <span class="n">plt</span><span class="o">.</span><span class="n">xlabel</span><span class="p">(</span><span class="s2">"Time [s]"</span><span class="p">);</span>
@@ -8625,7 +8595,7 @@ If this works, we can load the python interface of pyrplockbox by specifying the
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<p>The pid module has one more feature: A bank of 4 input filters in series. These filters can be either off (bandwidth=0), lowpass (bandwidth positive) or highpass (bandwidth negative). The way these filters were implemented demands that the filter bandwidths can only take values that scale as the powers of 2.</p>
+<p>In the <code>legacy</code>, <code>no_iir</code> and <code>pid_derivative</code> FPGA profiles, the pid module has one more feature: A bank of 4 input filters in series. These filters can be either off (bandwidth=0), lowpass (bandwidth positive) or highpass (bandwidth negative). The way these filters were implemented demands that the filter bandwidths can only take values that scale as the powers of 2. The other profiles have no input filters, to make room for other modules: there, <code>inputfilter</code> stays an empty list, whatever value you set.</p>
 </div>
 </div>
 </div>
@@ -8653,7 +8623,7 @@ If this works, we can load the python interface of pyrplockbox by specifying the
 <div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="cm-editor cm-s-jupyter">
 <div class="highlight hl-ipython3"><pre><span></span><span class="c1"># minimum cutoff frequency is 2 Hz, maximum 77 kHz (for now)</span>
-<span class="n">r</span><span class="o">.</span><span class="n">pid0</span><span class="o">.</span><span class="n">inputfilter</span> <span class="o">=</span> <span class="p">[</span><span class="mi">1</span><span class="p">,</span><span class="mf">1e10</span><span class="p">,</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span><span class="o">-</span><span class="mf">1e10</span><span class="p">]</span>
+<span class="n">r</span><span class="o">.</span><span class="n">pid0</span><span class="o">.</span><span class="n">inputfilter</span> <span class="o">=</span> <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mf">1e10</span><span class="p">,</span> <span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="o">-</span><span class="mf">1e10</span><span class="p">]</span>
 <span class="nb">print</span><span class="p">(</span><span class="n">r</span><span class="o">.</span><span class="n">pid0</span><span class="o">.</span><span class="n">inputfilter</span><span class="p">)</span>
 </pre></div>
 </div>
@@ -8669,7 +8639,7 @@ If this works, we can load the python interface of pyrplockbox by specifying the
 <div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="cm-editor cm-s-jupyter">
 <div class="highlight hl-ipython3"><pre><span></span><span class="c1"># not setting a coefficient turns that filter off</span>
-<span class="n">r</span><span class="o">.</span><span class="n">pid0</span><span class="o">.</span><span class="n">inputfilter</span> <span class="o">=</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span><span class="mi">4</span><span class="p">,</span><span class="mi">8</span><span class="p">]</span>
+<span class="n">r</span><span class="o">.</span><span class="n">pid0</span><span class="o">.</span><span class="n">inputfilter</span> <span class="o">=</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="mi">8</span><span class="p">]</span>
 <span class="nb">print</span><span class="p">(</span><span class="n">r</span><span class="o">.</span><span class="n">pid0</span><span class="o">.</span><span class="n">inputfilter</span><span class="p">)</span>
 </pre></div>
 </div>
@@ -8716,6 +8686,29 @@ If this works, we can load the python interface of pyrplockbox by specifying the
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
 <p>You should now go back to the Scope and ASG example above and play around with the setting of these filters to convince yourself that they do what they are supposed to.</p>
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
+</div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
+<h4 id="Derivative-gain-and-external-sample-and-hold">Derivative gain and external sample-and-hold<a class="anchor-link" href="#Derivative-gain-and-external-sample-and-hold">¶</a></h4>
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
+</div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
+<p>In the <code>pid_derivative</code> and <code>arithmetic</code> FPGA profiles, the pid module also has a derivative gain <code>d</code>. <code>d</code> is the unity-gain frequency of the derivative, in Hz. The derivative is band-limited by a low-pass filter, whose cutoff frequency is <code>derivative_filter_ratio</code> times <code>d</code>.</p>
+<p>In the <code>default</code> profile, a pid module can be frozen by a digital input of the extension connector: with <code>pause_source = 'external'</code>, the pid runs while the input selected by <code>pause_pin</code> (<code>P0</code> to <code>P7</code>, <code>N0</code> to <code>N7</code>) is high, and holds its state and output while it is low. This makes a sample-and-hold, for example to keep a lock while a laser is pulsed.</p>
 </div>
 </div>
 </div>
@@ -8802,7 +8795,7 @@ If this works, we can load the python interface of pyrplockbox by specifying the
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<p>After this setup, the demodulated quadrature is available as the output_signal of iq0, and can serve for example as the input of a PID module to stabilize the frequency of a laser to a reference cavity. The module was tested and is in daily use in our lab. Frequencies as low as 20 Hz and as high as 50 MHz have been used for this technique. At the present time, the functionality of a PDH-like detection as the one set up above cannot be conveniently tested internally. We plan to upgrade the IQ-module to VCO functionality in the near future, which will also enable testing the PDH functionality.</p>
+<p>After this setup, the demodulated quadrature is available as the output_signal of iq0, and can serve for example as the input of a PID module to stabilize the frequency of a laser to a reference cavity. The module was tested and is in daily use in our lab. Frequencies as low as 20 Hz and as high as 50 MHz have been used for this technique. The <code>cordic_vco</code> FPGA profile adds a voltage-controlled oscillator to the IQ modules (<code>vco_input</code>, <code>vco_range</code>, <code>vco_on</code>): PyRPL uses it to simulate a Fabry-Perot cavity on the FPGA, which tests the PDH lock of the lockbox without optics.</p>
 </div>
 </div>
 </div>
@@ -8824,7 +8817,8 @@ If this works, we can load the python interface of pyrplockbox by specifying the
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<p>When implementing complex functionality in the RedPitaya, the network analyzer module is by far the most useful tool for diagnostics. The network analyzer is able to probe the transfer function of any other module or external device by exciting the device with a sine of variable frequency and analyzing the resulting output from that device. This is done by demodulating the device output (=network analyzer input) with the same sine that was used for the excitation and a corresponding cosine, lowpass-filtering, and averaging the two quadratures for a well-defined number of cycles. From the two quadratures, one can extract the magnitude and phase shift of the device's transfer function at the probed frequencies. Let's illustrate the behaviour. For this example, you should connect output 1 to input 1 of your RedPitaya, such that we can compare the analog transfer function to a reference. Make sure you put a 50 Ohm terminator in parallel with input 1.</p>
+<p>When implementing complex functionality in the RedPitaya, the network analyzer module is by far the most useful tool for diagnostics. The network analyzer is able to probe the transfer function of any other module or external device by exciting the device with a sine of variable frequency and analyzing the resulting output from that device. This is done by demodulating the device output (=network analyzer input) with the same sine that was used for the excitation and a corresponding cosine, lowpass-filtering, and averaging the two quadratures for a well-defined number of cycles. From the two quadratures, one can extract the magnitude and phase shift of the device's transfer function at the probed frequencies. The network analyzer uses the module iq2 for this, so iq2 is not available for other tasks while it runs.</p>
+<p>Let's illustrate the behaviour. For this example, you should connect output 1 to input 1 of your RedPitaya, such that we can compare the analog transfer function to a reference. Make sure you put a 50 Ohm terminator in parallel with input 1.</p>
 </div>
 </div>
 </div>
@@ -8838,18 +8832,16 @@ If this works, we can load the python interface of pyrplockbox by specifying the
 <div class="cm-editor cm-s-jupyter">
 <div class="highlight hl-ipython3"><pre><span></span><span class="c1"># shortcut for na</span>
 <span class="n">na</span> <span class="o">=</span> <span class="n">p</span><span class="o">.</span><span class="n">networkanalyzer</span>
-<span class="n">na</span><span class="o">.</span><span class="n">iq_name</span> <span class="o">=</span> <span class="s1">'iq1'</span>
 
-<span class="c1">#take transfer functions. first: iq1 -&gt; iq1, second iq1-&gt;out1-&gt;(your cable)-&gt;adc1</span>
-<span class="n">na</span><span class="o">.</span><span class="n">setup</span><span class="p">(</span><span class="n">start</span><span class="o">=</span><span class="mf">1e3</span><span class="p">,</span><span class="n">stop</span><span class="o">=</span><span class="mf">62.5e6</span><span class="p">,</span><span class="n">points</span><span class="o">=</span><span class="mi">1001</span><span class="p">,</span><span class="n">rbw</span><span class="o">=</span><span class="mi">1000</span><span class="p">,</span><span class="n">amplitude</span><span class="o">=</span><span class="mf">0.2</span><span class="p">,</span><span class="nb">input</span><span class="o">=</span><span class="s1">'iq1'</span><span class="p">,</span><span class="n">output_direct</span><span class="o">=</span><span class="s1">'off'</span><span class="p">,</span> <span class="n">acbandwidth</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">trace_average</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
-<span class="n">iq1</span> <span class="o">=</span> <span class="n">na</span><span class="o">.</span><span class="n">single</span><span class="p">()</span>
-<span class="n">na</span><span class="o">.</span><span class="n">setup</span><span class="p">(</span><span class="n">start</span><span class="o">=</span><span class="mf">1e3</span><span class="p">,</span><span class="n">stop</span><span class="o">=</span><span class="mf">62.5e6</span><span class="p">,</span><span class="n">points</span><span class="o">=</span><span class="mi">1001</span><span class="p">,</span><span class="n">rbw</span><span class="o">=</span><span class="mi">1000</span><span class="p">,</span><span class="n">amplitude</span><span class="o">=</span><span class="mf">0.2</span><span class="p">,</span><span class="nb">input</span><span class="o">=</span><span class="s1">'in1'</span><span class="p">,</span><span class="n">output_direct</span><span class="o">=</span><span class="s1">'out1'</span><span class="p">,</span> <span class="n">acbandwidth</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">trace_average</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+<span class="c1">#take transfer functions. first: internal loop (the na measures its own excitation 'networkanalyzer'), second: na -&gt; out1 -&gt; (your cable) -&gt; in1 -&gt; na</span>
+<span class="n">na</span><span class="o">.</span><span class="n">setup</span><span class="p">(</span><span class="n">start_freq</span><span class="o">=</span><span class="mf">1e3</span><span class="p">,</span> <span class="n">stop_freq</span><span class="o">=</span><span class="mf">62.5e6</span><span class="p">,</span> <span class="n">points</span><span class="o">=</span><span class="mi">1001</span><span class="p">,</span> <span class="n">rbw</span><span class="o">=</span><span class="mi">1000</span><span class="p">,</span> <span class="n">amplitude</span><span class="o">=</span><span class="mf">0.2</span><span class="p">,</span> <span class="nb">input</span><span class="o">=</span><span class="s1">'networkanalyzer'</span><span class="p">,</span> <span class="n">output_direct</span><span class="o">=</span><span class="s1">'off'</span><span class="p">,</span> <span class="n">acbandwidth</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">trace_average</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+<span class="n">internal</span> <span class="o">=</span> <span class="n">na</span><span class="o">.</span><span class="n">single</span><span class="p">()</span>
+<span class="n">na</span><span class="o">.</span><span class="n">setup</span><span class="p">(</span><span class="n">start_freq</span><span class="o">=</span><span class="mf">1e3</span><span class="p">,</span> <span class="n">stop_freq</span><span class="o">=</span><span class="mf">62.5e6</span><span class="p">,</span> <span class="n">points</span><span class="o">=</span><span class="mi">1001</span><span class="p">,</span> <span class="n">rbw</span><span class="o">=</span><span class="mi">1000</span><span class="p">,</span> <span class="n">amplitude</span><span class="o">=</span><span class="mf">0.2</span><span class="p">,</span> <span class="nb">input</span><span class="o">=</span><span class="s1">'in1'</span><span class="p">,</span> <span class="n">output_direct</span><span class="o">=</span><span class="s1">'out1'</span><span class="p">,</span> <span class="n">acbandwidth</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">trace_average</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
 <span class="n">adc1</span> <span class="o">=</span> <span class="n">na</span><span class="o">.</span><span class="n">single</span><span class="p">()</span>
 <span class="n">f</span> <span class="o">=</span> <span class="n">na</span><span class="o">.</span><span class="n">data_x</span>
 <span class="c1">#plot</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pyrpl.hardware_modules.iir.iir_theory</span><span class="w"> </span><span class="kn">import</span> <span class="n">bodeplot</span>
-<span class="o">%</span><span class="k">matplotlib</span> inline
-<span class="n">bodeplot</span><span class="p">([(</span><span class="n">f</span><span class="p">,</span> <span class="n">iq1</span><span class="p">,</span> <span class="s2">"iq1-&gt;iq1"</span><span class="p">),</span> <span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">adc1</span><span class="p">,</span> <span class="s2">"iq1-&gt;out1-&gt;in1-&gt;iq1"</span><span class="p">)],</span> <span class="n">xlog</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="n">bodeplot</span><span class="p">([(</span><span class="n">f</span><span class="p">,</span> <span class="n">internal</span><span class="p">,</span> <span class="s2">"na -&gt; na"</span><span class="p">),</span> <span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">adc1</span><span class="p">,</span> <span class="s2">"na -&gt; out1 -&gt; in1 -&gt; na"</span><span class="p">)],</span> <span class="n">xlog</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 </pre></div>
 </div>
 </div>
@@ -8899,34 +8891,30 @@ If this works, we can load the python interface of pyrplockbox by specifying the
 <div class="cm-editor cm-s-jupyter">
 <div class="highlight hl-ipython3"><pre><span></span><span class="c1"># shortcut for na and bpf (bandpass filter)</span>
 <span class="n">na</span> <span class="o">=</span> <span class="n">p</span><span class="o">.</span><span class="n">networkanalyzer</span>
-<span class="n">na</span><span class="o">.</span><span class="n">iq_name</span> <span class="o">=</span> <span class="s1">'iq1'</span>
-<span class="n">bpf</span> <span class="o">=</span> <span class="n">r</span><span class="o">.</span><span class="n">iq2</span>
+<span class="n">bpf</span> <span class="o">=</span> <span class="n">r</span><span class="o">.</span><span class="n">iq1</span>
 
 <span class="c1"># setup bandpass</span>
-<span class="n">bpf</span><span class="o">.</span><span class="n">setup</span><span class="p">(</span><span class="n">frequency</span> <span class="o">=</span> <span class="mf">2.5e6</span><span class="p">,</span> <span class="c1">#center frequency</span>
-          <span class="n">Q</span><span class="o">=</span><span class="mf">10.0</span><span class="p">,</span> <span class="c1"># the filter quality factor</span>
+<span class="n">bpf</span><span class="o">.</span><span class="n">setup</span><span class="p">(</span><span class="n">frequency</span> <span class="o">=</span> <span class="mf">2.5e6</span><span class="p">,</span> <span class="c1"># center frequency</span>
+          <span class="n">bandwidth</span> <span class="o">=</span> <span class="mf">125e3</span><span class="p">,</span> <span class="c1"># half width of the filter: quality factor 2.5e6 / (2 * 125e3) = 10</span>
           <span class="n">acbandwidth</span> <span class="o">=</span> <span class="mf">10e5</span><span class="p">,</span> <span class="c1"># ac filter to remove pot. input offsets</span>
           <span class="n">phase</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="c1"># nominal phase at center frequency (propagation phase lags not accounted for)</span>
-          <span class="n">gain</span><span class="o">=</span><span class="mf">2.0</span><span class="p">,</span> <span class="c1"># peak gain = +6 dB </span>
-          <span class="n">output_direct</span><span class="o">=</span><span class="s1">'off'</span><span class="p">,</span> 
-          <span class="n">output_signal</span><span class="o">=</span><span class="s1">'output_direct'</span><span class="p">,</span> 
-          <span class="nb">input</span><span class="o">=</span><span class="s1">'iq1'</span><span class="p">)</span>
+          <span class="n">gain</span><span class="o">=</span><span class="mf">2.0</span><span class="p">,</span> <span class="c1"># peak gain = +6 dB</span>
+          <span class="n">output_direct</span><span class="o">=</span><span class="s1">'off'</span><span class="p">,</span>
+          <span class="n">output_signal</span><span class="o">=</span><span class="s1">'output_direct'</span><span class="p">,</span>
+          <span class="nb">input</span><span class="o">=</span><span class="s1">'networkanalyzer'</span><span class="p">)</span> <span class="c1"># the filter input is the na excitation</span>
 
 <span class="c1"># take transfer function</span>
-<span class="n">na</span><span class="o">.</span><span class="n">setup</span><span class="p">(</span><span class="n">start</span><span class="o">=</span><span class="mf">1e5</span><span class="p">,</span> <span class="n">stop</span><span class="o">=</span><span class="mf">4e6</span><span class="p">,</span> <span class="n">points</span><span class="o">=</span><span class="mi">201</span><span class="p">,</span> <span class="n">rbw</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span> <span class="n">avg</span><span class="o">=</span><span class="mi">3</span><span class="p">,</span> 
-                     <span class="n">amplitude</span><span class="o">=</span><span class="mf">0.2</span><span class="p">,</span> <span class="nb">input</span><span class="o">=</span><span class="s1">'iq2'</span><span class="p">,</span><span class="n">output_direct</span><span class="o">=</span><span class="s1">'off'</span><span class="p">,</span> <span class="n">trace_average</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+<span class="n">na</span><span class="o">.</span><span class="n">setup</span><span class="p">(</span><span class="n">start_freq</span><span class="o">=</span><span class="mf">1e5</span><span class="p">,</span> <span class="n">stop_freq</span><span class="o">=</span><span class="mf">4e6</span><span class="p">,</span> <span class="n">points</span><span class="o">=</span><span class="mi">201</span><span class="p">,</span> <span class="n">rbw</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span>
+         <span class="n">amplitude</span><span class="o">=</span><span class="mf">0.2</span><span class="p">,</span> <span class="nb">input</span><span class="o">=</span><span class="s1">'iq1'</span><span class="p">,</span> <span class="n">output_direct</span><span class="o">=</span><span class="s1">'off'</span><span class="p">,</span> <span class="n">trace_average</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
 <span class="n">tf1</span> <span class="o">=</span> <span class="n">na</span><span class="o">.</span><span class="n">single</span><span class="p">()</span>
 
 <span class="c1"># add a phase advance of 82.3 degrees and measure transfer function</span>
 <span class="n">bpf</span><span class="o">.</span><span class="n">phase</span> <span class="o">=</span> <span class="mf">82.3</span>
-<span class="n">na</span><span class="o">.</span><span class="n">setup</span><span class="p">(</span><span class="n">start</span><span class="o">=</span><span class="mf">1e5</span><span class="p">,</span> <span class="n">stop</span><span class="o">=</span><span class="mf">4e6</span><span class="p">,</span> <span class="n">points</span><span class="o">=</span><span class="mi">201</span><span class="p">,</span> <span class="n">rbw</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span> <span class="n">avg</span><span class="o">=</span><span class="mi">3</span><span class="p">,</span> 
-                     <span class="n">amplitude</span><span class="o">=</span><span class="mf">0.2</span><span class="p">,</span> <span class="nb">input</span><span class="o">=</span><span class="s1">'iq2'</span><span class="p">,</span><span class="n">output_direct</span><span class="o">=</span><span class="s1">'off'</span><span class="p">,</span> <span class="n">trace_average</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
 <span class="n">tf2</span> <span class="o">=</span> <span class="n">na</span><span class="o">.</span><span class="n">single</span><span class="p">()</span>
 <span class="n">f</span> <span class="o">=</span> <span class="n">na</span><span class="o">.</span><span class="n">data_x</span>
 
 <span class="c1">#plot</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pyrpl.hardware_modules.iir.iir_theory</span><span class="w"> </span><span class="kn">import</span> <span class="n">bodeplot</span>
-<span class="o">%</span><span class="k">matplotlib</span> inline
 <span class="n">bodeplot</span><span class="p">([(</span><span class="n">f</span><span class="p">,</span> <span class="n">tf1</span><span class="p">,</span> <span class="s2">"phase = 0.0"</span><span class="p">),</span> <span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">tf2</span><span class="p">,</span> <span class="s2">"phase = </span><span class="si">%.1f</span><span class="s2">"</span><span class="o">%</span><span class="k">bpf</span>.phase)])
 </pre></div>
 </div>
@@ -9007,15 +8995,15 @@ If this works, we can load the python interface of pyrplockbox by specifying the
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<p>Sometimes it is interesting to realize even more complicated filters. This is the case, for example, when a piezo resonance limits the maximum gain of a feedback loop. For these situations, the IIR module can implement filters with 'Infinite Impulse Response' (<a href="https://en.wikipedia.org/wiki/Infinite_impulse_response">https://en.wikipedia.org/wiki/Infinite_impulse_response</a>). It is the your task to choose the filter to be implemented by specifying the complex values of the poles and zeros of the filter. In the current version of pyrpl, the IIR module can implement IIR filters with the following properties:</p>
+<p>Sometimes it is interesting to realize even more complicated filters. This is the case, for example, when a piezo resonance limits the maximum gain of a feedback loop. For these situations, the IIR module can implement filters with 'Infinite Impulse Response' (<a href="https://en.wikipedia.org/wiki/Infinite_impulse_response">https://en.wikipedia.org/wiki/Infinite_impulse_response</a>). It is the your task to choose the filter to be implemented by specifying the complex values of the poles and zeros of the filter. The IIR module is available in the <code>default</code> FPGA profile (8 biquads with 24 bit coefficients) and in the <code>iir32</code> and <code>legacy</code> profiles (14 biquads with 32 bit coefficients). In the current version of pyrpl, the IIR module can implement IIR filters with the following properties:</p>
 <ul>
 <li>strictly proper transfer function (number of poles &gt; number of zeros)</li>
 <li>poles (zeros) either real or complex-conjugate pairs</li>
 <li>no three or more identical real poles (zeros)</li>
 <li>no two or more identical pairs of complex conjugate poles (zeros)</li>
 <li>pole and zero frequencies should be larger than $\frac{f_{\mathrm{nyquist}}}{1000}$ (but you can optimize the nyquist frequency of your filter by tuning the 'loops' parameter)</li>
-<li>the DC-gain of the filter must be 1.0. Despite the FPGA implemention being more flexible, we found this constraint rather practical. If you need different behavior, pass the IIR signal through a PID module and use its input filter and proportional gain. If you still need different behaviour, the file iir.py is a good starting point.</li>
-<li>total filter order &lt;= 16 (realizable with 8 parallel biquads)</li>
+<li>the DC-gain of the filter must be 1.0. Despite the FPGA implemention being more flexible, we found this constraint rather practical. If you need different behavior, pass the IIR signal through a PID module and use its proportional gain. If you still need different behaviour, the file iir.py is a good starting point.</li>
+<li>total filter order &lt;= 16 in the <code>default</code> profile (realizable with 8 parallel biquads), &lt;= 28 in the <code>iir32</code> and <code>legacy</code> profiles (14 biquads)</li>
 <li>a remaining bug limits the dynamic range to about 30 dB before internal saturation interferes with filter performance</li>
 </ul>
 <p>Filters whose poles have a positive real part are unstable by design. Zeros with positive real part lead to non-minimum phase lag. Nevertheless, the IIR module will let you implement these filters.</p>
@@ -9050,16 +9038,14 @@ If this works, we can load the python interface of pyrplockbox by specifying the
 <div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="cm-editor cm-s-jupyter">
 <div class="highlight hl-ipython3"><pre><span></span><span class="c1">#prepare plot parameters</span>
-<span class="o">%</span><span class="k">matplotlib</span> inline
 <span class="kn">import</span><span class="w"> </span><span class="nn">matplotlib</span>
 <span class="n">matplotlib</span><span class="o">.</span><span class="n">rcParams</span><span class="p">[</span><span class="s1">'figure.figsize'</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span><span class="mi">10</span><span class="p">,</span> <span class="mi">6</span><span class="p">)</span>
 
 <span class="c1">#setup a complicated transfer function</span>
-<span class="n">zeros</span> <span class="o">=</span> <span class="p">[</span> <span class="o">+</span><span class="mf">4e4j</span><span class="o">-</span><span class="mi">300</span><span class="p">,</span><span class="o">-</span><span class="mf">2e5j</span><span class="o">-</span><span class="mi">1000</span><span class="p">]</span>
-<span class="c1">#[ -4e4j-300, +4e4j-300,-2e5j-1000, +2e5j-1000, -2e6j-3000, +2e6j-3000]</span>
-<span class="n">poles</span> <span class="o">=</span> <span class="p">[</span> <span class="o">-</span><span class="mf">1e6</span><span class="p">,</span> <span class="o">+</span><span class="mf">5e4j</span><span class="o">-</span><span class="mi">300</span><span class="p">]</span>
-<span class="c1">#[ -1e6, -5e4j-300, +5e4j-300, -1e5j-3000, +1e5j-3000, -1e6j-30000, +1e6j-30000]</span>
-<span class="n">designdata</span> <span class="o">=</span> <span class="n">iir</span><span class="o">.</span><span class="n">setup</span><span class="p">(</span><span class="n">zeros</span><span class="o">=</span><span class="n">zeros</span><span class="p">,</span> <span class="n">poles</span><span class="o">=</span><span class="n">poles</span><span class="p">,</span> <span class="n">loops</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">plot</span><span class="o">=</span><span class="kc">True</span><span class="p">);</span>
+<span class="c1">#each complex value stands for a pair of complex-conjugate zeros or poles</span>
+<span class="n">zeros</span> <span class="o">=</span> <span class="p">[</span><span class="mf">4e4j</span><span class="o">-</span><span class="mi">300</span><span class="p">,</span> <span class="mf">2e5j</span><span class="o">-</span><span class="mi">1000</span><span class="p">,</span> <span class="mf">2e6j</span><span class="o">-</span><span class="mi">3000</span><span class="p">]</span> <span class="c1"># 6 zeros</span>
+<span class="n">poles</span> <span class="o">=</span> <span class="p">[</span><span class="o">-</span><span class="mf">1e6</span><span class="p">,</span> <span class="mf">5e4j</span><span class="o">-</span><span class="mi">300</span><span class="p">,</span> <span class="mf">1e5j</span><span class="o">-</span><span class="mi">3000</span><span class="p">,</span> <span class="mf">1e6j</span><span class="o">-</span><span class="mi">30000</span><span class="p">]</span> <span class="c1"># 7 poles</span>
+<span class="n">iir</span><span class="o">.</span><span class="n">setup</span><span class="p">(</span><span class="n">zeros</span><span class="o">=</span><span class="n">zeros</span><span class="p">,</span> <span class="n">poles</span><span class="o">=</span><span class="n">poles</span><span class="p">,</span> <span class="n">loops</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
 <span class="nb">print</span><span class="p">(</span><span class="s2">"Filter sampling frequency: "</span><span class="p">,</span> <span class="mf">125.</span><span class="o">/</span><span class="n">iir</span><span class="o">.</span><span class="n">loops</span><span class="p">,</span><span class="s2">"MHz"</span><span class="p">)</span>
 </pre></div>
 </div>
@@ -9087,24 +9073,23 @@ If this works, we can load the python interface of pyrplockbox by specifying the
 <div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="cm-editor cm-s-jupyter">
 <div class="highlight hl-ipython3"><pre><span></span><span class="c1"># first thing to check if the filter is not ok</span>
-<span class="nb">print</span><span class="p">(</span><span class="s2">"IIR overflows before:"</span><span class="p">,</span> <span class="nb">bool</span><span class="p">(</span><span class="n">iir</span><span class="o">.</span><span class="n">overflow</span><span class="p">))</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"IIR overflows before:"</span><span class="p">,</span> <span class="n">iir</span><span class="o">.</span><span class="n">overflow</span><span class="p">)</span>
 
 <span class="c1"># measure tf of iir filter</span>
-<span class="n">p</span><span class="o">.</span><span class="n">rp</span><span class="o">.</span><span class="n">iir</span><span class="o">.</span><span class="n">input</span> <span class="o">=</span> <span class="s1">'iq1'</span>
-<span class="n">p</span><span class="o">.</span><span class="n">networkanalyzer</span><span class="o">.</span><span class="n">setup</span><span class="p">(</span><span class="n">iq_name</span><span class="o">=</span><span class="s1">'iq1'</span><span class="p">,</span> <span class="n">start</span><span class="o">=</span><span class="mf">1e4</span><span class="p">,</span> <span class="n">stop</span><span class="o">=</span><span class="mf">3e6</span><span class="p">,</span> <span class="n">points</span> <span class="o">=</span> <span class="mi">301</span><span class="p">,</span> <span class="n">rbw</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span> <span class="n">trace_average</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> 
-                       <span class="n">amplitude</span><span class="o">=</span><span class="mf">0.1</span><span class="p">,</span> <span class="nb">input</span><span class="o">=</span><span class="s1">'iir'</span><span class="p">,</span> <span class="n">output_direct</span><span class="o">=</span><span class="s1">'off'</span><span class="p">,</span> <span class="n">logscale</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="n">p</span><span class="o">.</span><span class="n">rp</span><span class="o">.</span><span class="n">iir</span><span class="o">.</span><span class="n">input</span> <span class="o">=</span> <span class="s1">'networkanalyzer'</span>
+<span class="n">p</span><span class="o">.</span><span class="n">networkanalyzer</span><span class="o">.</span><span class="n">setup</span><span class="p">(</span><span class="n">start_freq</span><span class="o">=</span><span class="mf">1e4</span><span class="p">,</span> <span class="n">stop_freq</span><span class="o">=</span><span class="mf">3e6</span><span class="p">,</span> <span class="n">points</span><span class="o">=</span><span class="mi">301</span><span class="p">,</span> <span class="n">rbw</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span> <span class="n">trace_average</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span>
+                        <span class="n">amplitude</span><span class="o">=</span><span class="mf">0.1</span><span class="p">,</span> <span class="nb">input</span><span class="o">=</span><span class="s1">'iir'</span><span class="p">,</span> <span class="n">output_direct</span><span class="o">=</span><span class="s1">'off'</span><span class="p">,</span> <span class="n">logscale</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 <span class="n">tf</span> <span class="o">=</span> <span class="n">p</span><span class="o">.</span><span class="n">networkanalyzer</span><span class="o">.</span><span class="n">single</span><span class="p">()</span>
 <span class="n">f</span> <span class="o">=</span> <span class="n">p</span><span class="o">.</span><span class="n">networkanalyzer</span><span class="o">.</span><span class="n">data_x</span>
 
 <span class="c1"># first thing to check if the filter is not ok</span>
-<span class="nb">print</span><span class="p">(</span><span class="s2">"IIR overflows after:"</span><span class="p">,</span> <span class="nb">bool</span><span class="p">(</span><span class="n">iir</span><span class="o">.</span><span class="n">overflow</span><span class="p">))</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"IIR overflows after:"</span><span class="p">,</span> <span class="n">iir</span><span class="o">.</span><span class="n">overflow</span><span class="p">)</span>
 
 <span class="c1">#plot with design data</span>
-<span class="o">%</span><span class="k">matplotlib</span> inline
 <span class="kn">import</span><span class="w"> </span><span class="nn">matplotlib</span>
 <span class="n">matplotlib</span><span class="o">.</span><span class="n">rcParams</span><span class="p">[</span><span class="s1">'figure.figsize'</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span><span class="mi">10</span><span class="p">,</span> <span class="mi">6</span><span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pyrpl.hardware_modules.iir.iir_theory</span><span class="w"> </span><span class="kn">import</span> <span class="n">bodeplot</span>
-<span class="n">bodeplot</span><span class="p">([(</span><span class="n">f</span><span class="p">,</span> <span class="n">iir</span><span class="o">.</span><span class="n">transfer_function</span><span class="p">(</span><span class="n">f</span><span class="p">),</span><span class="s2">"designed system"</span><span class="p">)]</span> <span class="o">+</span> <span class="p">[(</span><span class="n">f</span><span class="p">,</span><span class="n">tf</span><span class="p">,</span><span class="s2">"measured system"</span><span class="p">)],</span><span class="n">xlog</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="n">bodeplot</span><span class="p">([(</span><span class="n">f</span><span class="p">,</span> <span class="n">iir</span><span class="o">.</span><span class="n">transfer_function</span><span class="p">(</span><span class="n">f</span><span class="p">),</span> <span class="s2">"designed system"</span><span class="p">)]</span> <span class="o">+</span> <span class="p">[(</span><span class="n">f</span><span class="p">,</span> <span class="n">tf</span><span class="p">,</span> <span class="s2">"measured system"</span><span class="p">)],</span> <span class="n">xlog</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 </pre></div>
 </div>
 </div>
@@ -9117,8 +9102,8 @@ If this works, we can load the python interface of pyrplockbox by specifying the
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<p>As you can see, the filter has trouble to realize large dynamic ranges. With the current standard design software, it takes some 'practice' to design transfer functions which are properly implemented by the code. While most zeros are properly realized by the filter, you see that the first two poles suffer from some kind of saturation. We are working on an automatic rescaling of the coefficients to allow for optimum dynamic range. From the overflow register printed above the plot, you can also see that the network analyzer scan caused an internal overflow in the filter. All these are signs that different parameters should be tried.</p>
-<p>A straightforward way to impove filter performance is to adjust the DC-gain and compensate it later with the gain of a subsequent PID module. See for yourself what the parameter g=0.1 (instead of the default value g=1.0) does here:</p>
+<p>Compare the measured transfer function with the designed one. With the current standard design software, it takes some 'practice' to design transfer functions which are properly implemented by the code: the filter may have trouble to realize large dynamic ranges, and some poles may suffer from internal saturation. The overflow register printed above the plot tells you whether the network analyzer scan caused an internal overflow in the filter. These are signs that different parameters should be tried. The coefficients themselves must fit the fixed-point format of the FPGA: <code>iir.setup</code> raises an error for a design whose coefficients are out of range, for example a transfer function that is not strictly proper.</p>
+<p>A straightforward way to improve filter performance is to adjust the DC-gain and compensate it later with the gain of a subsequent PID module. See for yourself what the parameter gain=0.1 (instead of the default value gain=1.0) does here:</p>
 </div>
 </div>
 </div>
@@ -9130,27 +9115,25 @@ If this works, we can load the python interface of pyrplockbox by specifying the
 <div class="jp-InputPrompt jp-InputArea-prompt">In [ ]:</div>
 <div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="cm-editor cm-s-jupyter">
-<div class="highlight hl-ipython3"><pre><span></span><span class="c1">#rescale the filter by 20fold reduction of DC gain</span>
-<span class="n">iir</span><span class="o">.</span><span class="n">setup</span><span class="p">(</span><span class="n">zeros</span><span class="o">=</span><span class="n">zeros</span><span class="p">,</span> <span class="n">poles</span><span class="o">=</span><span class="n">poles</span><span class="p">,</span> <span class="n">g</span><span class="o">=</span><span class="mf">0.1</span><span class="p">,</span><span class="n">loops</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span><span class="n">plot</span><span class="o">=</span><span class="kc">False</span><span class="p">);</span>
+<div class="highlight hl-ipython3"><pre><span></span><span class="c1"># rescale the filter by 10fold reduction of DC gain</span>
+<span class="n">iir</span><span class="o">.</span><span class="n">setup</span><span class="p">(</span><span class="n">zeros</span><span class="o">=</span><span class="n">zeros</span><span class="p">,</span> <span class="n">poles</span><span class="o">=</span><span class="n">poles</span><span class="p">,</span> <span class="n">gain</span><span class="o">=</span><span class="mf">0.1</span><span class="p">,</span> <span class="n">loops</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
 
 <span class="c1"># first thing to check if the filter is not ok</span>
-<span class="nb">print</span><span class="p">(</span><span class="s2">"IIR overflows before:"</span><span class="p">,</span> <span class="nb">bool</span><span class="p">(</span><span class="n">iir</span><span class="o">.</span><span class="n">overflow</span><span class="p">))</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"IIR overflows before:"</span><span class="p">,</span> <span class="n">iir</span><span class="o">.</span><span class="n">overflow</span><span class="p">)</span>
 
 <span class="c1"># measure tf of iir filter</span>
 <span class="n">p</span><span class="o">.</span><span class="n">rp</span><span class="o">.</span><span class="n">iir</span><span class="o">.</span><span class="n">input</span> <span class="o">=</span> <span class="s1">'networkanalyzer'</span>
-<span class="n">p</span><span class="o">.</span><span class="n">networkanalyzer</span><span class="o">.</span><span class="n">setup</span><span class="p">(</span><span class="n">start</span><span class="o">=</span><span class="mf">1e4</span><span class="p">,</span> <span class="n">stop</span><span class="o">=</span><span class="mf">3e6</span><span class="p">,</span> <span class="n">points</span><span class="o">=</span> <span class="mi">301</span><span class="p">,</span> <span class="n">rbw</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span> <span class="n">trace_average</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> 
-                       <span class="n">amplitude</span><span class="o">=</span><span class="mf">0.1</span><span class="p">,</span> <span class="nb">input</span><span class="o">=</span><span class="s1">'iir'</span><span class="p">,</span> <span class="n">output_direct</span><span class="o">=</span><span class="s1">'off'</span><span class="p">,</span> <span class="n">logscale</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="n">p</span><span class="o">.</span><span class="n">networkanalyzer</span><span class="o">.</span><span class="n">setup</span><span class="p">(</span><span class="n">start_freq</span><span class="o">=</span><span class="mf">1e4</span><span class="p">,</span> <span class="n">stop_freq</span><span class="o">=</span><span class="mf">3e6</span><span class="p">,</span> <span class="n">points</span><span class="o">=</span><span class="mi">301</span><span class="p">,</span> <span class="n">rbw</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span> <span class="n">trace_average</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span>
+                        <span class="n">amplitude</span><span class="o">=</span><span class="mf">0.1</span><span class="p">,</span> <span class="nb">input</span><span class="o">=</span><span class="s1">'iir'</span><span class="p">,</span> <span class="n">output_direct</span><span class="o">=</span><span class="s1">'off'</span><span class="p">,</span> <span class="n">logscale</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 <span class="n">tf</span> <span class="o">=</span> <span class="n">p</span><span class="o">.</span><span class="n">networkanalyzer</span><span class="o">.</span><span class="n">single</span><span class="p">()</span>
 <span class="n">f</span> <span class="o">=</span> <span class="n">p</span><span class="o">.</span><span class="n">networkanalyzer</span><span class="o">.</span><span class="n">data_x</span>
 <span class="c1"># first thing to check if the filter is not ok</span>
-<span class="nb">print</span><span class="p">(</span><span class="s2">"IIR overflows after:"</span><span class="p">,</span> <span class="nb">bool</span><span class="p">(</span><span class="n">iir</span><span class="o">.</span><span class="n">overflow</span><span class="p">))</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"IIR overflows after:"</span><span class="p">,</span> <span class="n">iir</span><span class="o">.</span><span class="n">overflow</span><span class="p">)</span>
 
 <span class="c1">#plot with design data</span>
-<span class="o">%</span><span class="k">matplotlib</span> inline
-<span class="kn">import</span><span class="w"> </span><span class="nn">pylab</span>
-<span class="n">pylab</span><span class="o">.</span><span class="n">rcParams</span><span class="p">[</span><span class="s1">'figure.figsize'</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span><span class="mi">10</span><span class="p">,</span> <span class="mi">6</span><span class="p">)</span>
+<span class="n">plt</span><span class="o">.</span><span class="n">rcParams</span><span class="p">[</span><span class="s1">'figure.figsize'</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span><span class="mi">10</span><span class="p">,</span> <span class="mi">6</span><span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pyrpl.hardware_modules.iir.iir_theory</span><span class="w"> </span><span class="kn">import</span> <span class="n">bodeplot</span>
-<span class="n">bodeplot</span><span class="p">([(</span><span class="n">f</span><span class="p">,</span> <span class="n">p</span><span class="o">.</span><span class="n">rp</span><span class="o">.</span><span class="n">iir</span><span class="o">.</span><span class="n">transfer_function</span><span class="p">(</span><span class="n">f</span><span class="p">),</span> <span class="s2">"design"</span><span class="p">)]</span><span class="o">+</span><span class="p">[(</span><span class="n">f</span><span class="p">,</span><span class="n">tf</span><span class="p">,</span><span class="s2">"measured system"</span><span class="p">)],</span><span class="n">xlog</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="n">bodeplot</span><span class="p">([(</span><span class="n">f</span><span class="p">,</span> <span class="n">p</span><span class="o">.</span><span class="n">rp</span><span class="o">.</span><span class="n">iir</span><span class="o">.</span><span class="n">transfer_function</span><span class="p">(</span><span class="n">f</span><span class="p">),</span> <span class="s2">"design"</span><span class="p">)]</span> <span class="o">+</span> <span class="p">[(</span><span class="n">f</span><span class="p">,</span> <span class="n">tf</span><span class="p">,</span> <span class="s2">"measured system"</span><span class="p">)],</span> <span class="n">xlog</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 </pre></div>
 </div>
 </div>
@@ -9163,7 +9146,7 @@ If this works, we can load the python interface of pyrplockbox by specifying the
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<p>You see that we have improved the second peak (and avoided internal overflows) at the cost of increased nosie in other regions. Of course this noise can be reduced by increasing the NA averaging time. But maybe it will be detrimental to your application? After all, IIR filter design is far from trivial, but this tutorial should have given you enough information to get started and maybe to improve the way we have implemented the filter in pyrpl (e.g. by implementing automated filter coefficient scaling).</p>
+<p>A lower gain avoids internal overflows, at the cost of increased noise in other regions. Of course this noise can be reduced by increasing the NA averaging time. But maybe it will be detrimental to your application? After all, IIR filter design is far from trivial, but this tutorial should have given you enough information to get started and maybe to improve the way we have implemented the filter in pyrpl (e.g. by implementing automated filter coefficient scaling).</p>
 <p>If you plan to play more with the filter, these are the remaining internal iir registers:</p>
 </div>
 </div>
@@ -9212,15 +9195,8 @@ If this works, we can load the python interface of pyrplockbox by specifying the
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<p>The RedPitayas in our lab are mostly used to stabilize one item or another in quantum optics experiments. To do so, the experimenter usually does not want to bother with the detailed implementation on the RedPitaya while trying to understand the physics going on in her/his experiment. For this situation, we have developed the Pyrpl class, which provides an API with high-level functions such as:</p>
-<pre><code># optimial pdh-lock with setpoint 0.1 cavity bandwidth away from resonance
-cavity.lock(method='pdh',detuning=0.1)
-
-# unlock the cavity
-cavity.unlock()
-
-# calibrate the fringe height of an interferometer, and lock it at local oscillator phase 45 degrees
-interferometer.lock(phase=45.0) </code></pre>
+<p>The RedPitayas in our lab are mostly used to stabilize one item or another in quantum optics experiments. To do so, the experimenter usually does not want to bother with the detailed implementation on the RedPitaya while trying to understand the physics going on in her/his experiment. For this situation, we have developed the Pyrpl class, which adds high-level software modules to the hardware modules of the RedPitaya: the network analyzer used above, a spectrum analyzer, and the lockbox, which sweeps, calibrates and locks a system such as a cavity or an interferometer.</p>
+<p>To see what the lockbox does for you, let's first lock a system by hand with a PID module.</p>
 </div>
 </div>
 </div>
@@ -9242,21 +9218,10 @@ interferometer.lock(phase=45.0) </code></pre>
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<p>SECTION NOT READY YET, BECAUSE CODE NOT CLEANED YET</p>
-</div>
-</div>
-</div>
-</div>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell">
-<div class="jp-Cell-inputWrapper" tabindex="0">
-<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
-</div>
-<div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
-</div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<p>Now lets go for a first attempt to lock something. Say you connect the error signal (transmission or reflection) of your setup to input 1. Make sure that the peak-to-peak of the error signal coincides with the maximum voltages the RedPitaya can handle (-1 to +1 V if the jumpers are set to LV). This is important for getting optimal noise performance. If your signal is too low, amplify it. If it is too high, you should build a voltage divider with 2 resistors of the order of a few kOhm (that way, the input impedance of the RedPitaya of 1 MOhm does not interfere).</p>
+<p>Say you connect the error signal (transmission or reflection) of your setup to input 1. Make sure that the peak-to-peak of the error signal coincides with the maximum voltages the RedPitaya can handle (-1 to +1 V if the jumpers are set to LV). This is important for getting optimal noise performance. If your signal is too low, amplify it. If it is too high, you should build a voltage divider with 2 resistors of the order of a few kOhm (that way, the input impedance of the RedPitaya of 1 MOhm does not interfere).</p>
 <p>Next, connect output 1 to the standard actuator at your hand, e.g. a piezo. Again, you should try to exploit the full -1 to +1 V output range. If the voltage at the actuator must be kept below 0.5V for example, you should make another voltage divider for this. Make sure that you take the input impedance of your actuator into consideration here. If you output needs to be amplified, it is best practice to put the voltage divider after the amplifier as to also attenuate the noise added by the amplifier. Hovever, when this poses a problem (limited bandwidth because of capacity of the actuator), you have to put the voltage divider before the amplifier. Also, this is the moment when you should think about low-pass filtering the actuator voltage. Because of DAC noise, analog low-pass filters are usually more effective than digital ones. A 3dB bandwidth of the order of 100 Hz is a good starting point for most piezos.</p>
 <p>You often need two actuators to control your cavity. This is because the output resolution of 14 bits can only realize 16384 different values. This would mean that with a finesse of 15000, you would only be able to set it to resonance or a linewidth away from it, but nothing in between. To solve this, use a coarse actuator to cover at least one free spectral range which brings you near the resonance, and a fine one whose range is 1000 or 10000 times smaller and who gives you lots of graduation around the resonance. The coarse actuator should be strongly low-pass filtered (typical bandwidth of 1Hz or even less), the fine actuator can have 100 Hz or even higher bandwidth. Do not get confused here: the unity-gain frequency of your final lock can be 10- or even 100-fold above the 3dB bandwidth of the analog filter at the output - it suffices to increase the proportional gain of the RedPitaya Lockbox.</p>
-<p>Once everything is connected, let's grab a PID module, make a shortcut to it and print its helpstring. All modules have a metho help() which prints all available registers and their description:</p>
+<p>Once everything is connected, let's grab a PID module, make a shortcut to it and print the docstring of its setup function, which lists all its settings:</p>
 </div>
 </div>
 </div>
@@ -9269,8 +9234,8 @@ interferometer.lock(phase=45.0) </code></pre>
 <div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="cm-editor cm-s-jupyter">
 <div class="highlight hl-ipython3"><pre><span></span><span class="n">pid</span> <span class="o">=</span> <span class="n">p</span><span class="o">.</span><span class="n">rp</span><span class="o">.</span><span class="n">pid0</span>
-<span class="nb">print</span><span class="p">(</span><span class="n">pid</span><span class="o">.</span><span class="n">help</span><span class="p">())</span>
-<span class="n">pid</span><span class="o">.</span><span class="n">ival</span> <span class="c1">#bug: help forgets about pid.ival: current integrator value [volts]</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">pid</span><span class="o">.</span><span class="n">setup</span><span class="o">.</span><span class="vm">__doc__</span><span class="p">)</span>
+<span class="n">pid</span><span class="o">.</span><span class="n">ival</span> <span class="c1"># current integrator value [volts]</span>
 </pre></div>
 </div>
 </div>
@@ -9299,8 +9264,8 @@ interferometer.lock(phase=45.0) </code></pre>
 <span class="n">pid</span><span class="o">.</span><span class="n">output_direct</span> <span class="o">=</span> <span class="s1">'out1'</span>
 
 <span class="c1">#see other available options just for curiosity:</span>
-<span class="nb">print</span><span class="p">(</span><span class="n">pid</span><span class="o">.</span><span class="n">inputs</span><span class="p">)</span>
-<span class="nb">print</span><span class="p">(</span><span class="n">pid</span><span class="o">.</span><span class="n">output_directs</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">pid</span><span class="o">.</span><span class="n">input_options</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">pid</span><span class="o">.</span><span class="n">output_direct_options</span><span class="p">)</span>
 </pre></div>
 </div>
 </div>
@@ -9383,21 +9348,21 @@ interferometer.lock(phase=45.0) </code></pre>
 <div class="cm-editor cm-s-jupyter">
 <div class="highlight hl-ipython3"><pre><span></span><span class="n">pid</span><span class="o">.</span><span class="n">i</span> <span class="o">=</span> <span class="mi">0</span> <span class="c1"># make sure gain is off</span>
 <span class="n">pid</span><span class="o">.</span><span class="n">p</span> <span class="o">=</span> <span class="mi">0</span>
-<span class="c1">#errorsignal = adc1 - setpoint </span>
-<span class="k">if</span> <span class="n">resonant</span> <span class="o">&gt;</span> <span class="n">offresonant</span><span class="p">:</span> <span class="c1"># when we are away from resonance, error is negative. </span>
-    <span class="n">slopesign</span> <span class="o">=</span> <span class="mf">1.0</span> <span class="c1"># therefore, near resonance, the slope is positive as the error crosses zero. </span>
+<span class="c1"># errorsignal = adc1 - setpoint</span>
+<span class="k">if</span> <span class="n">resonant</span> <span class="o">&gt;</span> <span class="n">offresonant</span><span class="p">:</span> <span class="c1"># when we are away from resonance, error is negative.</span>
+    <span class="n">slopesign</span> <span class="o">=</span> <span class="mf">1.0</span> <span class="c1"># therefore, near resonance, the slope is positive as the error crosses zero.</span>
 <span class="k">else</span><span class="p">:</span>
     <span class="n">slopesign</span> <span class="o">=</span> <span class="o">-</span><span class="mf">1.0</span>
-<span class="n">gainsign</span> <span class="o">=</span> <span class="o">-</span><span class="n">slopesign</span> <span class="c1">#the gain must be the opposite to stabilize</span>
-<span class="c1"># the effectove gain will in any case slopesign*gainsign = -1. </span>
+<span class="n">gainsign</span> <span class="o">=</span> <span class="o">-</span><span class="n">slopesign</span> <span class="c1"># the gain must be the opposite to stabilize</span>
+<span class="c1"># the effectove gain will in any case slopesign*gainsign = -1.</span>
 
-<span class="c1">#Therefore we must start at the maximum positive voltage, so the negative effective gain leads to a decreasing output</span>
-<span class="n">pid</span><span class="o">.</span><span class="n">ival</span> <span class="o">=</span> <span class="mf">1.0</span> <span class="c1">#sets the integrator value = output voltage to maximum</span>
+<span class="c1"># Therefore we must start at the maximum positive voltage, so the negative effective gain leads to a decreasing output</span>
+<span class="n">pid</span><span class="o">.</span><span class="n">ival</span> <span class="o">=</span> <span class="mf">1.0</span> <span class="c1"># sets the integrator value = output voltage to maximum</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">time</span><span class="w"> </span><span class="kn">import</span> <span class="n">sleep</span>
-<span class="n">sleep</span><span class="p">(</span><span class="mf">1.0</span><span class="p">)</span> <span class="c1">#wait for the voltage to stabilize (adjust for a few times the lowpass filter bandwidth)</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pyrpl.async_utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">sleep</span>
+<span class="n">sleep</span><span class="p">(</span><span class="mf">1.0</span><span class="p">)</span> <span class="c1"># wait for the voltage to stabilize (adjust for a few times the lowpass filter bandwidth)</span>
 
-<span class="c1">#finally, turn on the integrator</span>
+<span class="c1"># finally, turn on the integrator</span>
 <span class="n">pid</span><span class="o">.</span><span class="n">i</span> <span class="o">=</span> <span class="n">gainsign</span> <span class="o">*</span> <span class="mf">0.1</span>
 </pre></div>
 </div>
@@ -9441,21 +9406,7 @@ interferometer.lock(phase=45.0) </code></pre>
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<pre><code>Questions to users: what parameters do you know?
-finesse of the cavity? 1000
-length? 1.57m
-what error signals are available? transmission direct, reflection AC -&gt; directement pdh analogique
-
-are modulators available n/a
-
-what cavity length / laser frequency actuators are available? PZT mephisto DC - 10kHz, 48MHz opt./V, V_rp apmplifie x20
-temperature du laser &lt;1 Hz 2.5~GHz/V, apres AOM
-
-what is known about them (displacement, bandwidth, amplifiers)?
-
-what analog filters are present? YAG PZT a 10kHz
-
-imposer le design des sorties</code></pre>
+<h3 id="Transfer-function-of-a-PID-module">Transfer function of a PID module<a class="anchor-link" href="#Transfer-function-of-a-PID-module">¶</a></h3>
 </div>
 </div>
 </div>
@@ -9466,7 +9417,8 @@ imposer le design des sorties</code></pre>
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<p>More to come</p>
+<p>Before closing the loop, it is good practice to check the transfer function of the controller. The network analyzer can measure it directly on the FPGA, by sending its excitation to the input of the PID module. Let's compare the measurement with the transfer function that PyRPL expects.</p>
+<p>The integrator also integrates a tiny DC offset of the excitation (about 60 µV), so it drifts during the measurement, all the more as the integral gain is high and the measurement is long (for example through a slow network connection). We therefore choose a moderate integral gain, reset the integrator just before the measurement, and check afterwards that it has not saturated:</p>
 </div>
 </div>
 </div>
@@ -9478,42 +9430,114 @@ imposer le design des sorties</code></pre>
 <div class="jp-InputPrompt jp-InputArea-prompt">In [ ]:</div>
 <div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="cm-editor cm-s-jupyter">
-<div class="highlight hl-ipython3"><pre><span></span><span class="c1">#shortcut</span>
-<span class="n">iq</span> <span class="o">=</span> <span class="n">p</span><span class="o">.</span><span class="n">rp</span><span class="o">.</span><span class="n">iq0</span>
-
-<span class="n">iq</span><span class="o">.</span><span class="n">setup</span><span class="p">(</span><span class="n">frequency</span><span class="o">=</span><span class="mf">1000e3</span><span class="p">,</span> <span class="n">bandwidth</span><span class="o">=</span><span class="p">[</span><span class="mf">10e3</span><span class="p">,</span><span class="mf">20e3</span><span class="p">],</span> <span class="n">gain</span><span class="o">=</span><span class="mf">0.0</span><span class="p">,</span> 
-         <span class="n">phase</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">acbandwidth</span><span class="o">=</span><span class="mi">50000</span><span class="p">,</span> <span class="n">amplitude</span><span class="o">=</span><span class="mf">0.4</span><span class="p">,</span> 
-         <span class="nb">input</span><span class="o">=</span><span class="s1">'in1'</span><span class="p">,</span> <span class="n">output_direct</span><span class="o">=</span><span class="s1">'out1'</span><span class="p">,</span> 
-         <span class="n">output_signal</span><span class="o">=</span><span class="s1">'output_direct'</span><span class="p">,</span> <span class="n">quadrature_factor</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
-<span class="n">iq</span><span class="o">.</span><span class="n">frequency</span><span class="o">=</span><span class="mi">10</span>
-<span class="n">p</span><span class="o">.</span><span class="n">rp</span><span class="o">.</span><span class="n">scope</span><span class="o">.</span><span class="n">input1</span><span class="o">=</span><span class="s1">'in1'</span>
-
-<span class="c1"># shortcut for na</span>
-<span class="n">na</span> <span class="o">=</span> <span class="n">p</span><span class="o">.</span><span class="n">networkanalyzer</span>
-<span class="n">na</span><span class="o">.</span><span class="n">iq_name</span> <span class="o">=</span> <span class="s2">"iq1"</span>
-
-<span class="c1"># pid1 will be our device under test</span>
+<div class="highlight hl-ipython3"><pre><span></span><span class="c1"># pid0 will be our device under test: its input is the na excitation</span>
 <span class="n">pid</span> <span class="o">=</span> <span class="n">p</span><span class="o">.</span><span class="n">rp</span><span class="o">.</span><span class="n">pid0</span>
-<span class="n">pid</span><span class="o">.</span><span class="n">input</span> <span class="o">=</span> <span class="s1">'iq1'</span>
-<span class="n">pid</span><span class="o">.</span><span class="n">i</span> <span class="o">=</span> <span class="mi">0</span>
-<span class="n">pid</span><span class="o">.</span><span class="n">ival</span> <span class="o">=</span> <span class="mi">0</span>
-<span class="n">pid</span><span class="o">.</span><span class="n">p</span> <span class="o">=</span> <span class="mf">1.0</span>
+<span class="n">pid</span><span class="o">.</span><span class="n">output_direct</span> <span class="o">=</span> <span class="s1">'off'</span>
+<span class="n">pid</span><span class="o">.</span><span class="n">input</span> <span class="o">=</span> <span class="s1">'networkanalyzer'</span>
 <span class="n">pid</span><span class="o">.</span><span class="n">setpoint</span> <span class="o">=</span> <span class="mi">0</span>
-<span class="n">pid</span><span class="o">.</span><span class="n">inputfilter</span> <span class="o">=</span> <span class="p">[]</span><span class="c1">#[-1e3, 5e3, 20e3, 80e3]</span>
+<span class="n">pid</span><span class="o">.</span><span class="n">p</span> <span class="o">=</span> <span class="mf">1.0</span>
+<span class="n">pid</span><span class="o">.</span><span class="n">i</span> <span class="o">=</span> <span class="mi">100</span> <span class="c1"># unity-gain frequency of the integrator [Hz]</span>
 
-<span class="c1"># take the transfer function through pid1, this will take a few seconds...</span>
-<span class="n">na</span><span class="o">.</span><span class="n">setup</span><span class="p">(</span><span class="n">start</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span><span class="n">stop</span><span class="o">=</span><span class="mf">200e3</span><span class="p">,</span><span class="n">points</span><span class="o">=</span><span class="mi">101</span><span class="p">,</span><span class="n">rbw</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span><span class="n">avg</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span><span class="n">amplitude</span><span class="o">=</span><span class="mf">0.5</span><span class="p">,</span><span class="nb">input</span><span class="o">=</span><span class="s1">'iq1'</span><span class="p">,</span><span class="n">output_direct</span><span class="o">=</span><span class="s1">'off'</span><span class="p">,</span> <span class="n">acbandwidth</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+<span class="n">na</span> <span class="o">=</span> <span class="n">p</span><span class="o">.</span><span class="n">networkanalyzer</span>
+<span class="n">na</span><span class="o">.</span><span class="n">setup</span><span class="p">(</span><span class="n">start_freq</span><span class="o">=</span><span class="mi">200</span><span class="p">,</span> <span class="n">stop_freq</span><span class="o">=</span><span class="mf">1e6</span><span class="p">,</span> <span class="n">points</span><span class="o">=</span><span class="mi">101</span><span class="p">,</span> <span class="n">rbw</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span> <span class="n">amplitude</span><span class="o">=</span><span class="mf">0.1</span><span class="p">,</span> <span class="nb">input</span><span class="o">=</span><span class="s1">'pid0'</span><span class="p">,</span>
+         <span class="n">output_direct</span><span class="o">=</span><span class="s1">'off'</span><span class="p">,</span> <span class="n">acbandwidth</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">logscale</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">trace_average</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+
+<span class="c1"># take the transfer function through pid0, this will take a few seconds...</span>
+<span class="n">pid</span><span class="o">.</span><span class="n">ival</span> <span class="o">=</span> <span class="mi">0</span> <span class="c1"># reset the integrator just before the measurement</span>
 <span class="n">y</span> <span class="o">=</span> <span class="n">na</span><span class="o">.</span><span class="n">single</span><span class="p">()</span>
 <span class="n">x</span> <span class="o">=</span> <span class="n">na</span><span class="o">.</span><span class="n">data_x</span>
+
+<span class="c1"># the measurement is valid only if the integrator has not saturated (the output is limited to +-1 V)</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"Integrator value after the measurement [V]:"</span><span class="p">,</span> <span class="n">pid</span><span class="o">.</span><span class="n">ival</span><span class="p">)</span>
+
 <span class="c1">#plot</span>
-<span class="kn">import</span><span class="w"> </span><span class="nn">matplotlib.pyplot</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">plt</span>
-<span class="o">%</span><span class="k">matplotlib</span> inline
-<span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
-<span class="n">plt</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">x</span><span class="o">*</span><span class="mf">1e-3</span><span class="p">,</span><span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">y</span><span class="p">)</span><span class="o">**</span><span class="mi">2</span><span class="p">);</span>
-<span class="n">plt</span><span class="o">.</span><span class="n">xlabel</span><span class="p">(</span><span class="s2">"Frequency [kHz]"</span><span class="p">);</span>
-<span class="n">plt</span><span class="o">.</span><span class="n">ylabel</span><span class="p">(</span><span class="s2">"|S21|"</span><span class="p">);</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pyrpl.hardware_modules.iir.iir_theory</span><span class="w"> </span><span class="kn">import</span> <span class="n">bodeplot</span>
+<span class="n">bodeplot</span><span class="p">([(</span><span class="n">x</span><span class="p">,</span> <span class="n">pid</span><span class="o">.</span><span class="n">transfer_function</span><span class="p">(</span><span class="n">x</span><span class="p">),</span> <span class="s2">"expected"</span><span class="p">),</span> <span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span> <span class="s2">"measured"</span><span class="p">)],</span> <span class="n">xlog</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 </pre></div>
 </div>
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
+</div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
+<h3 id="The-lockbox">The lockbox<a class="anchor-link" href="#The-lockbox">¶</a></h3>
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
+</div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
+<p>The lockbox (<code>p.lockbox</code>) automates the steps above: it sweeps the actuator, calibrates the error signals, then locks the system with a sequence of stages, each with its own input, setpoint and gain. It computes the PID gains from a model of the system, selected with <code>classname</code>: for example <code>FabryPerot</code>, <code>HighFinesseFabryPerot</code>, <code>Interferometer</code>, <code>PdhInterferometer</code>, <code>Linear</code> or <code>Pll</code>. Selecting a model replaces the lockbox object, so get it again from <code>p.lockbox</code> afterwards. Let's set it up for a Fabry-Perot cavity whose reflection is measured on input 1 and whose piezo is driven by output 1:</p>
+</div>
+</div>
+</div>
+</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell jp-mod-noOutputs">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea">
+<div class="jp-InputPrompt jp-InputArea-prompt">In [ ]:</div>
+<div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
+<div class="cm-editor cm-s-jupyter">
+<div class="highlight hl-ipython3"><pre><span></span><span class="n">p</span><span class="o">.</span><span class="n">lockbox</span><span class="o">.</span><span class="n">classname</span> <span class="o">=</span> <span class="s2">"FabryPerot"</span>  <span class="c1"># model of the system</span>
+<span class="n">lb</span> <span class="o">=</span> <span class="n">p</span><span class="o">.</span><span class="n">lockbox</span>  <span class="c1"># the new lockbox object</span>
+
+<span class="n">lb</span><span class="o">.</span><span class="n">inputs</span><span class="o">.</span><span class="n">reflection</span><span class="o">.</span><span class="n">input_signal</span> <span class="o">=</span> <span class="s2">"in1"</span>
+<span class="n">lb</span><span class="o">.</span><span class="n">outputs</span><span class="o">.</span><span class="n">piezo</span><span class="o">.</span><span class="n">output_channel</span> <span class="o">=</span> <span class="s2">"out1"</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"Inputs:"</span><span class="p">,</span> <span class="n">lb</span><span class="o">.</span><span class="n">input_classes</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"Stages:"</span><span class="p">,</span> <span class="p">[(</span><span class="n">stage</span><span class="o">.</span><span class="n">input</span><span class="p">,</span> <span class="n">stage</span><span class="o">.</span><span class="n">setpoint</span><span class="p">)</span> <span class="k">for</span> <span class="n">stage</span> <span class="ow">in</span> <span class="n">lb</span><span class="o">.</span><span class="n">sequence</span><span class="p">])</span>
+</pre></div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
+</div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
+<p>The model has the default inputs <code>transmission</code>, <code>reflection</code> and <code>pdh</code>, and the output <code>piezo</code>; each output takes a PID module only when it is first used. With your cavity connected, sweep it, calibrate the inputs and lock:</p>
+</div>
+</div>
+</div>
+</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell jp-mod-noOutputs">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea">
+<div class="jp-InputPrompt jp-InputArea-prompt">In [ ]:</div>
+<div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
+<div class="cm-editor cm-s-jupyter">
+<div class="highlight hl-ipython3"><pre><span></span><span class="c1">#no-test</span>
+<span class="n">lb</span><span class="o">.</span><span class="n">sweep</span><span class="p">()</span>  <span class="c1"># sweep the piezo, to look at the resonances with the scope</span>
+<span class="n">lb</span><span class="o">.</span><span class="n">calibrate_all</span><span class="p">()</span>  <span class="c1"># measure the min, max, mean and rms of every input over a sweep</span>
+<span class="n">lb</span><span class="o">.</span><span class="n">lock</span><span class="p">()</span>  <span class="c1"># run the sequence of stages (blocking)</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"Locked:"</span><span class="p">,</span> <span class="n">lb</span><span class="o">.</span><span class="n">is_locked</span><span class="p">())</span>
+<span class="n">lb</span><span class="o">.</span><span class="n">unlock</span><span class="p">()</span>
+</pre></div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
+</div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
+<p>The lockbox has a graphical interface, described in the GUI manual, which is the most convenient way to set up the model, the sequence of stages and the gains. Its settings are saved in the configuration file.</p>
 </div>
 </div>
 </div>
@@ -9546,7 +9570,7 @@ imposer le design des sorties</code></pre>
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<p>WARNING: For the GUI to work fine within an ipython session, the option --gui=qt has to be given to the command launching ipython. This makes sure that an event loop is running.</p>
+<p>WARNING: For the GUI to work within a Jupyter notebook, a Qt event loop must be running in the kernel: execute <code>%gui qt</code> before creating the Pyrpl object (or start ipython with the option <code>--gui=qt</code>).</p>
 </div>
 </div>
 </div>
@@ -9559,6 +9583,7 @@ imposer le design des sorties</code></pre>
 <div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="cm-editor cm-s-jupyter">
 <div class="highlight hl-ipython3"><pre><span></span><span class="c1">#no-test</span>
+<span class="o">%</span><span class="k">gui</span> qt
 <span class="kn">from</span><span class="w"> </span><span class="nn">pyrpl</span><span class="w"> </span><span class="kn">import</span> <span class="n">Pyrpl</span>
 <span class="n">p</span> <span class="o">=</span> <span class="n">Pyrpl</span><span class="p">(</span><span class="n">hostname</span><span class="o">=</span><span class="n">HOSTNAME</span><span class="p">,</span> <span class="n">config</span><span class="o">=</span><span class="s1">'tutorial'</span><span class="p">)</span>
 </pre></div>
@@ -9596,6 +9621,7 @@ imposer le design des sorties</code></pre>
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
+<h3 id="Asynchronous-acquisitions">Asynchronous acquisitions<a class="anchor-link" href="#Asynchronous-acquisitions">¶</a></h3>
 </div>
 </div>
 </div>
@@ -9606,10 +9632,7 @@ imposer le design des sorties</code></pre>
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<p>Pyrpl uses the Qt eventloop to perform asynchronous tasks, but it has been set as the default loop of <code>asyncio</code>, such that you only need to learn how to use the standard python module <a href="https://docs.python.org/3/library/asyncio.html"><code>asyncio</code></a>, and you don't need to know anything about Qt. To give you a quick overview of what can be done, we present in the following block an exemple of 2 tasks running in parrallele. The first one mimicks a temperature control loop, measuring periodically a signal every 1 s, and changing the offset of an <code>asg</code> based on the measured value (we realize this way a slow and rudimentary software pid). In parrallele, another task consists in repeatedly shifting the frequency of an asg, and measuring an averaged spectrum on the spectrum analyzer.</p>
-<p>Both tasks are defined by coroutines (a python function that is preceded by the keyword <code>async</code>, and that can contain the keyword <code>await</code>). Basically, the execution of each coroutine is interrupted whenever the keyword <code>await</code> is encountered, giving the chance to other tasks to be executed. It will only be resumed once the underlying coroutine's value becomes ready.</p>
-<p>Finally to execute the cocroutines, it is not enough to call <code>my_coroutine()</code>, since we need to send the task to the event loop. For that, we use the function <code>ensure_future</code> from the asyncio module. This function immediately returns an object that is not the result of the task (not the object that is behind <code>return</code> inside the coroutine), but rather a Future object, that can be used to retrieve the actual result once it is ready (this is done by calling <code>future.result()</code> latter on).</p>
-<p>If you are executing the code inside the ipython notebook, then, this is all you have to do, since an event loop is already running in the back (a qt eventloop if you are using the option %pylab qt). Otherwise, you have to use one of the functions (<code>LOOP.run_forever()</code>, <code>LOOP.run_until_complete()</code>, or <code>LOOP.run_in_executor()</code>) to launch the eventloop.</p>
+<p>PyRPL runs its acquisitions in the background with the Qt event loop, which is also the loop of the standard python module <a href="https://docs.python.org/3/library/asyncio.html"><code>asyncio</code></a>. The acquisition modules (scope, network analyzer, spectrum analyzer) have a method <code>single_async()</code> that immediately returns a future, as in the scope example above; in a coroutine, <code>await</code> it to get the result. This way, several tasks can run in parallel, for example a slow software feedback loop and a series of spectrum measurements. The notebook <a href="https://github.com/pyrpl-fpga/pyrpl/blob/main/docs/example-notebooks/async_acquisition.ipynb">async_acquisition.ipynb</a> of the folder <code>docs/example-notebooks</code> shows such an example.</p>
 </div>
 </div>
 </div>

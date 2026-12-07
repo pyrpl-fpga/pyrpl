@@ -102,7 +102,7 @@ We deduce using (1), that the estimated spectrum is:
 Y[r] = 1/2 (W[r - m] + W[r - (N-m)])
 
 With the discrete fourier transform convention used here, we need to pay attention that 
-the DC-component is for r=0, and the �negative frequencies� are actually located in the second 
+the DC-component is for r=0, and the "negative frequencies" are actually located in the second
 half of the interval [N/2, N]. If we take the single sided convention where the negative frequency 
 side is simply ignored, the correct normalization in terms of V_pk (for which the maximum of the 
 spectrum corresponds to the amplitude of the sinusoid) is the one for where max(W[r]) = 2.

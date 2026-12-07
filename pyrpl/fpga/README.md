@@ -28,14 +28,20 @@ set part xc7z010clg400-1
 read_xdc                          $path_sdc/red_pitaya.xdc
 ```
 
-Xilinx Vitis / Vivado 2023.2 is required. If installed at the default location, then the next command will properly configure system variables:
+Xilinx Vitis / Vivado 2024.2 is required. The free Standard edition supports
+the Zynq-7010 of the Red Pitaya (`xc7z010clg400-1`) without a license. On
+Linux, if installed at the default location, then the next command will
+properly configure system variables:
 ```bash
-. /opt/Xilinx/Vivado/2023.2/settings64.sh
+. /opt/Xilinx/Vivado/2024.2/settings64.sh
 ```
 
-If you need to update to a more recent version of Vitis / Vivado then update the Vivado version in `fpga/ip/system_bd.tcl` - be prepared to fix up various build tcl scripts to replace depreciated tcl commands
+On Windows, `make_bin.bat` expects Vivado in `c:\Xilinx\Vivado\2024.2`; edit
+`VIVADO_VER` at the top of the script for another location or version.
+
+If you need to update to a more recent version of Vitis / Vivado then update the Vivado version in `fpga/ip/system_bd.tcl` (and `VIVADO_VER` in `make_bin.bat`, `VITIS_VER` in the `Makefile`) - be prepared to fix up various build tcl scripts to replace deprecated tcl commands
 ```
-set scripts_vivado_version 2023.2
+set scripts_vivado_version 2024.2
 ```
 
 The default mode for building the FPGA is to run a TCL script inside Vivado. Non project mode is used, to avoid the generation of project files, which are too many and difficult to handle. This allows us to only place source files and scripts under version control.
@@ -234,16 +240,21 @@ vivado -nolog -nojournal -mode batch -source red_pitaya_vivado.tcl -tclargs iir3
 vivado -nolog -nojournal -mode batch -source red_pitaya_vivado.tcl -tclargs pid_derivative build/pid_derivative
 vivado -nolog -nojournal -mode batch -source red_pitaya_vivado.tcl -tclargs arithmetic build/arithmetic
 vivado -nolog -nojournal -mode batch -source red_pitaya_vivado.tcl -tclargs cordic build/cordic
+vivado -nolog -nojournal -mode batch -source red_pitaya_vivado.tcl -tclargs cordic_vco build/cordic_vco
 ```
 
 After building a new profile, stage it for runtime hardware tests. This copies
 the binary and shared device-tree overlay, and generates their SHA-256 hashes:
 
 ```text
+python publish_fpga_profile.py default
+python publish_fpga_profile.py legacy
 python publish_fpga_profile.py no_iir
 python publish_fpga_profile.py iir32
 python publish_fpga_profile.py pid_derivative
 python publish_fpga_profile.py arithmetic
+python publish_fpga_profile.py cordic
+python publish_fpga_profile.py cordic_vco
 ```
 
 The staged directory appears under `bitstreams/<profile>` and makes the profile
@@ -258,9 +269,13 @@ The next scripts perform various tasks for the xc7z010clg400-1 part:
 | `red_pitaya_vivado_project.tcl` | creates a Vivado project for graphical editing
 | `red_pitaya_vivado.tcl`         | creates the bitstream and reports
 
-To generate a redpitaya.bin file for the xc7z010clg400-1 part, redpitaya.dtbo device tree, reports, run these two commands:
+On Linux, the `Makefile` builds the `default` profile in `out/` (the historical
+output location of `red_pitaya_vivado.tcl` without arguments) and also
+generates the device-tree overlay. To generate a red_pitaya.bin file for the
+xc7z010clg400-1 part, the red_pitaya.dtbo device tree and the reports, run
+these two commands:
 ```bash
-source /opt/Xilinx/Vivado/2023.2/settings64.sh
+source /opt/Xilinx/Vivado/2024.2/settings64.sh
 make
 ```
 
@@ -289,7 +304,7 @@ but `available_fpga_profiles()` only lists profiles that have been staged under
 from pyrpl import Pyrpl
 from pyrpl import available_fpga_profiles
 
-print(available_fpga_profiles())  # ('default', 'legacy')
+print(available_fpga_profiles())  # ('arithmetic', 'cordic', 'cordic_vco', 'default', ...)
 
 # The timing-optimized profile is the default.
 p = Pyrpl(hostname=HOSTNAME, fpga_profile="default")

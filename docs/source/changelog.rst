@@ -46,9 +46,14 @@ Software
   is stopped, instead of sharing it; the network analyzer switches its
   excitation off when paused or stopped
 - select properties accept their options given as strings
+- ``module.<name>_options`` (e.g. ``pid0.input_options``) lists the current
+  options of every multiple-choice and filter setting: it exists from the
+  start and follows the changes of the options (e.g. the lockbox signals),
+  instead of a copy made at the first access of the setting
 - curves: deleting a curve that has a parent works; listing the curve ids no
   longer loads every curve
-- require Python 3.9 or later
+- support Python 3.14 and 3.15; require Python 3.9 or later (3.9 is no
+  longer tested by the continuous integration)
 
 Tests
 
