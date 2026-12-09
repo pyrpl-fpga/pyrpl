@@ -54,6 +54,10 @@ Software
   (sweep, lock or offset); changes of the final stage apply while locked; the
   gain optimizer works again; ``FPAnalogPdh`` and ``FPTilt`` report the lock
   state correctly
+- lockbox: an output also resets the pause and differential settings of the
+  PID it reserves (``paused``, ``pause_gains``, ``differential_mode_enabled``,
+  ``pause_source``); left by a previous user of the PID, they prevented the
+  lock
 - lockbox: ``lock(timeout=...)`` stops the lock sequence and returns False
   when the timeout expires; ``lock(setpoint=..., gain_factor=...)`` and
   ``lock_async(...)`` set these attributes of the final stage (they were
@@ -101,9 +105,26 @@ Tests
 - test the client of the monitor server against a fake server that splits
   its answers; run the example of the network analyzer documentation on the
   board
+- the lockbox tests (``test_lockbox.py`` and the notebook) write every setting
+  of the PID used as the plant, instead of relying on the registers left by
+  the previous tests
+- ``test_validate_and_normalize.py`` restores the settings of every module
+  after scrambling them, and passes when run alone (the IIR gain was outside
+  the coefficient range without poles and zeros)
+- continuous integration: a new push to a pull request cancels the run of the
+  previous commit; the hardware jobs of two runs no longer cancel each other
+- the coverage includes the Jupyter kernels of the notebook tests and the
+  lockbox notebook; the coverage is uploaded to Codecov even when a test
+  fails
 - test the installation logic of the monitor server; add a script that
   compares the speed of two monitor server binaries on a board
   (``pyrpl/monitor_server/benchmark_monitor_server.py``)
+
+Documentation
+
+- the documentation workflow uploads the HTML documentation to Read the Docs
+  (direct upload): ``latest`` from the main branch, ``stable`` and the
+  version of each published release
 
 Version 0.9.9.2 (November 6, 2026)
 ==================================

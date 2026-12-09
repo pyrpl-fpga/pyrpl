@@ -349,6 +349,13 @@ class OutputSignal(Signal):
         pid.d = 0
         pid.ival = 0
         pid.inputfilter = additional_filter
+        # the PID keeps what its previous user wrote: a paused or differential
+        # PID would not lock
+        pid.paused = False
+        pid.pause_gains = "off"
+        pid.differential_mode_enabled = False
+        if "pid_external_pause" in self.pyrpl.rp.fpga_profile.capabilities:
+            pid.pause_source = "off"
         self._setup_pid_output()
         self.lockbox._refresh_references(f"{self.lockbox.name}.outputs.{self.name}")
 

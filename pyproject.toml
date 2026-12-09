@@ -133,6 +133,9 @@ markers = [
 
 [tool.coverage.run]
 source = ["pyrpl"]
+# also measure the Python subprocesses, such as the Jupyter kernels of the
+# notebook tests (coverage >= 7.10)
+patch = ["subprocess"]
 
 [tool.coverage.report]
 # Show lines that weren't covered

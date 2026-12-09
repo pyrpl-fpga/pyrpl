@@ -86,15 +86,30 @@ def setup_fake_system_once(hardware_session):
     print("Setting up fake system for TestLockbox...")
     pyrpl.lockbox.classname = "Interferometer"
     lockbox = pyrpl.lockbox
-    pid.i = -1
-    pid.p = -1
-    # A previous hardware test may leave the integrator saturated.  Starting
-    # calibration from that state can produce a constant +/-1 trace and make
-    # the lock test depend on suite order.
+    # A previous hardware test may leave any value in the registers of pid1
+    # (test_validate_and_normalize writes 12 V to its voltage limits, for
+    # example): write all its settings, so that the lock test does not depend
+    # on the order of the tests.
+    pid.setup(
+        input=lockbox.outputs.piezo,
+        output_direct="off",
+        setpoint=0,
+        p=-1,
+        i=-1,
+        inputfilter=0,
+        max_voltage=1,
+        min_voltage=-1,
+        pause_gains="off",
+        paused=False,
+        differential_mode_enabled=False,
+    )
+    capabilities = r.fpga_profile.capabilities
+    if "pid_external_pause" in capabilities:
+        pid.pause_source = "off"
+    if "pid_derivative" in capabilities:
+        pid.d = 0
+    # a saturated integrator would give a constant +/-1 calibration trace
     pid.ival = 0
-    pid.paused = False
-    pid.differential_mode_enabled = False
-    pid.input = lockbox.outputs.piezo
     lockbox.inputs.port1.input_signal = pid
     output = lockbox.outputs.values()[0]
     print(output.name)
