@@ -120,6 +120,7 @@ from ..attributes import BoolProperty, FilterProperty, FrequencyProperty, Select
 from ..hardware_modules import Scope
 from ..hardware_modules.dsp import InputSelectProperty, all_inputs
 from ..widgets.module_widgets import SpecAnWidget
+from .module_managers import InsufficientResourceError
 
 # import scipy.signal as sig
 # import scipy.fftpack as fft
@@ -279,6 +280,7 @@ class SpectrumAnalyzer(AcquisitionModule):
         "rbw",
         # "points",
         "window",
+        "correct_decimation",
         "acbandwidth",
         "display_unit",
         "display_input1_baseband",
@@ -299,6 +301,7 @@ class SpectrumAnalyzer(AcquisitionModule):
         # "points",
         "window",
         "acbandwidth",
+        "correct_decimation",
         "display_unit",
         "curve_unit",
         "display_input1_baseband",
@@ -360,6 +363,20 @@ class SpectrumAnalyzer(AcquisitionModule):
 
     # attributes
     baseband = BoolProperty(default=True, call_setup=True)
+    correct_decimation = BoolProperty(
+        default=True,
+        call_setup=True,
+        doc="""
+        Divide the spectrum by the response of the scope's decimation filter
+        (a moving average, sinc(f / sampling rate)), which is applied when
+        the sampling rate is below 125 MHz. This gives the right amplitude
+        for signals within the band, e.g. a sine near the Nyquist frequency.
+        For broadband noise that extends beyond the Nyquist frequency, the
+        noise aliased into the band fills the dip of the filter, and the
+        correction makes the noise rise towards the top of the band (up to
+        +57 % in amplitude at Nyquist for white noise); switch it off for
+        such measurements.""",
+    )
     span = SpanFilterProperty(
         doc="""
         Span can only be given by 1./sampling_time where sampling
@@ -417,11 +434,47 @@ class SpectrumAnalyzer(AcquisitionModule):
 
     @property
     def iq(self):
-        if not hasattr(self, "_iq"):
-            self._iq = self.pyrpl.rp.iq2  # can't use the normal pop
-            # mechanism because we specifically want the customized iq2
-            self._iq.owner = self.name
-        return self._iq
+        """iq2, the only IQ module with the second quadrature output (iq2_2)
+        and the 4th-order filter of the IQ mode. It is reserved only while the
+        spectrum analyzer acquires in IQ mode (see _reserve_iq)."""
+        return self.pyrpl.rp.iq2
+
+    _iq_lender = None  # owner of iq2 before the spectrum analyzer borrowed it
+
+    def _reserve_iq(self):
+        """Reserve iq2 for the IQ mode. The network analyzer keeps iq2 from
+        startup: it is borrowed while the network analyzer is stopped, and
+        given back at the end of the acquisition. Raises
+        InsufficientResourceError if iq2 is in use."""
+        iq = self.iq
+        if iq.owner in (None, self.name):
+            iq.owner = self.name
+            return
+        networkanalyzer = getattr(self.pyrpl, "networkanalyzer", None)
+        if (
+            networkanalyzer is not None
+            and iq.owner == networkanalyzer.name
+            and networkanalyzer.running_state == "stopped"
+        ):
+            self._iq_lender = iq.owner
+            iq.owner = self.name
+            return
+        raise InsufficientResourceError(
+            f"The IQ mode of the spectrum analyzer needs iq2, which {iq.owner} uses."
+        )
+
+    def _release_iq(self):
+        """Give iq2 back, switched off, to the module it was borrowed from."""
+        iq = self.iq
+        if iq.owner != self.name:
+            return
+        iq.amplitude = 0
+        iq.output_direct = "off"
+        lender, self._iq_lender = self._iq_lender, None
+        if lender is None:
+            iq.free()
+        else:
+            iq.owner = lender  # it sets the module up again at its next start
 
     iq_quadraturesignal = "iq2_2"
 
@@ -561,7 +614,7 @@ class SpectrumAnalyzer(AcquisitionModule):
             # need to add epsilon to avoid divergence of logarithm
             return 10 * np.log10(data / 2 / rbw + sys.float_info.epsilon)
         if unit == "Vrms/sqrt(Hz)":
-            return np.sqrt(data) / np.sqrt(2) / rbw
+            return np.sqrt(data / 2 / rbw)
 
     def data_to_display_unit(self, data, rbw):
         """
@@ -593,7 +646,7 @@ class SpectrumAnalyzer(AcquisitionModule):
     def transfer_function_scope(self, frequencies):
         # scope transfer function
         displaced_freqs = frequencies - self.center if not self.baseband else frequencies
-        if self._scope_decimation() > 1:
+        if self._scope_decimation() > 1 and self.correct_decimation:
             norm_freq = self._scope_decimation() * displaced_freqs / 125e6
             return np.sinc(norm_freq)
         else:
@@ -618,6 +671,7 @@ class SpectrumAnalyzer(AcquisitionModule):
 
     def _free_up_resources(self):
         self.scope.free()
+        self._release_iq()
 
     def _prepare_averaging(self):
         super()._prepare_averaging()
@@ -708,8 +762,10 @@ class SpectrumAnalyzer(AcquisitionModule):
         if not self.baseband:
             # raise NotImplementedError("iq mode is not supported in the "
             #                          "current release of Pyrpl.")
+            self._reserve_iq()
             self.iq.setup(
                 input=self.input,
+                trigger_source="immediately",
                 bandwidth=self._iq_bandwidth(),
                 gain=0,
                 phase=0,
@@ -747,13 +803,17 @@ class SpectrumAnalyzer(AcquisitionModule):
         """
         Saves the curve(s) that is (are) currently displayed in the gui in
         the db_system. Also, returns the list [curve_ch1, curve_ch2]...
+
+        The curve parameters are the settings of the last run, including
+        the rbw, which is needed to convert the data (in Vpk^2) into a
+        spectral density.
         """
         if not self.baseband:
-            d = self.setup_attributes
+            d = dict(self.attributes_last_run)
             d.update({"name": self.curve_name})
             return self._save_curve(self.data_x, self.data_avg, **d)
         else:
-            d = self.setup_attributes
+            d = dict(self.attributes_last_run)
             curves = [None, None]
             sp1, sp2, cross_real, cross_imag = self.data_avg
             for ch, active in [

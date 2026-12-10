@@ -17,10 +17,10 @@ jobs:
     - name: Set up Python
       uses: actions/setup-python@v5
       with:
-        python-version: '3.9'
+        python-version: '3.12'
 
     - name: Set up uv
-      uses: astral-sh/setup-uv@v9
+      uses: astral-sh/setup-uv@v10.2.0
       with:
         version: "0.10.11"
 
@@ -30,7 +30,7 @@ jobs:
         sudo apt-get install -y pandoc xvfb
 
     - name: Install Python dependencies
-      run: uv sync --locked --python 3.9 --extra docs
+      run: uv sync --locked --python 3.12 --extra docs
 
     - name: Build documentation
       run: |
@@ -46,6 +46,68 @@ jobs:
       with:
         name: documentation
         path: docs/build/html/
+
+  # Disabled until Read the Docs enables direct upload for the project: their
+  # support enables it on request (asked on 2026-12-10, see
+  # https://about.readthedocs.com/blog/2026/11/direct-upload/), and the upload
+  # fails until then. To enable it, uncomment the job below.
+  #
+  # readthedocs:
+  #   # Publishes the HTML built above on https://pyrpl.readthedocs.io (direct
+  #   # upload, https://docs.readthedocs.com/platform/stable/guides/build/direct-upload.html):
+  #   # - a push to main (or master) updates "latest",
+  #   # - a published release creates the version of its tag, and updates "stable",
+  #   # - other branches and pull requests get their own version (pull request preview).
+  #   # Needs the repository secret READTHEDOCS_TOKEN: a project API token of the
+  #   # Read the Docs project with the "Upload documentation" permission. A version
+  #   # updated by an upload is no longer built by Read the Docs.
+  #   needs: docs
+  #   runs-on: ubuntu-latest
+  #   env:
+  #     # empty for pull requests from forks and Dependabot, which get no secrets
+  #     READTHEDOCS_TOKEN: ${{ secrets.READTHEDOCS_TOKEN }}
+  #   steps:
+  #     - name: Check the Read the Docs token
+  #       if: env.READTHEDOCS_TOKEN == ''
+  #       run: echo "::warning::READTHEDOCS_TOKEN is not available, the documentation is not uploaded to Read the Docs"
+  #
+  #     - name: Download built documentation
+  #       if: env.READTHEDOCS_TOKEN != ''
+  #       uses: actions/download-artifact@v4
+  #       with:
+  #         name: documentation
+  #         path: ./docs_html
+  #
+  #     - name: Upload "latest"
+  #       if: >-
+  #         env.READTHEDOCS_TOKEN != '' &&
+  #         (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+  #       uses: readthedocs/upload-action@v1
+  #       with:
+  #         token: ${{ secrets.READTHEDOCS_TOKEN }}
+  #         project-slug: pyrpl
+  #         html: ./docs_html
+  #         version-name: latest
+  #
+  #     - name: Upload the branch, tag or pull request version
+  #       # the version name is inferred from the event
+  #       if: >-
+  #         env.READTHEDOCS_TOKEN != '' &&
+  #         github.ref != 'refs/heads/main' && github.ref != 'refs/heads/master'
+  #       uses: readthedocs/upload-action@v1
+  #       with:
+  #         token: ${{ secrets.READTHEDOCS_TOKEN }}
+  #         project-slug: pyrpl
+  #         html: ./docs_html
+  #
+  #     - name: Upload "stable"
+  #       if: env.READTHEDOCS_TOKEN != '' && github.event_name == 'release'
+  #       uses: readthedocs/upload-action@v1
+  #       with:
+  #         token: ${{ secrets.READTHEDOCS_TOKEN }}
+  #         project-slug: pyrpl
+  #         html: ./docs_html
+  #         version-name: stable
 
   deploy:
     # Only deploy if docs build succeeded and on main or release

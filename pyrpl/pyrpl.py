@@ -199,6 +199,7 @@ default_pyrpl_config = {
         "NetworkAnalyzer",
         "SpectrumAnalyzer",
         "CurveViewer",
+        "SignalPlotter",
         "PyrplConfig",
         "Lockbox",
     ],
@@ -380,16 +381,7 @@ class Pyrpl:
         """
         self.software_modules = []
         # software modules are Managers for various modules plus those defined in the config file
-        soft_mod_names = [
-            "Asgs",
-            "Iqs",
-            "Pids",
-            "Scopes",
-            "Iirs",
-            "Trigs",
-            "Pwms",
-            "Hks",
-        ] + self.c.pyrpl.modules
+        soft_mod_names = list(self.rp.fpga_profile.software_managers) + self.c.pyrpl.modules
         module_classes = [get_module(cls_name) for cls_name in soft_mod_names]
         module_names = pyrpl_utils.get_unique_name_list_from_class_list(module_classes)
         for cls, name in zip(module_classes, module_names):
@@ -401,6 +393,10 @@ class Pyrpl:
                     module = getattr(cls, "_make_" + cls.__name__)(self, name)
                 else:
                     module = cls(self, name)
+                for attribute, value in self.rp.fpga_profile.module_attributes(
+                    module.__class__.__name__
+                ).items():
+                    setattr(module, attribute, value)
             except Exception as e:
                 self.logger.error(
                     'Something went wrong when loading the software module "%s": %s',
@@ -422,6 +418,11 @@ class Pyrpl:
             return list(self.rp.modules.values())
         else:
             return []
+
+    @property
+    def fpga_profile(self):
+        """The hardware/software contract selected for this instance."""
+        return self.rp.fpga_profile
 
     @property
     def modules(self):

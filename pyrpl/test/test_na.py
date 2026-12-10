@@ -1,15 +1,33 @@
 import copy
+import inspect
 import logging
+import textwrap
 import time
+import traceback
 
+import numpy as np
 import pytest
 from qtpy import QtCore
 
-from .. import global_config
+from .. import APP, global_config
 from ..async_utils import sleep, wait
+from ..software_modules.network_analyzer import NetworkAnalyzer
 from .test_base import TestPyrpl
 
 logger = logging.getLogger(name=__name__)
+
+
+def docstring_example(cls):
+    """Returns the code of the first literal block (after "::") of the docstring of cls."""
+    lines = inspect.cleandoc(cls.__doc__).splitlines()
+    start = next(i for i, line in enumerate(lines) if line.rstrip().endswith("::")) + 1
+    block = []
+    for line in lines[start:]:
+        if line.strip() and not line.startswith(" "):
+            break
+        block.append(line)
+    return textwrap.dedent("\n".join(block))
+
 
 try:
     from pysine import sine
@@ -138,7 +156,6 @@ class TestNA(TestPyrpl):
             stop_freq=1e4,
             rbw=1e6,
             points=points // 2,
-            running_state="stopped",
             average_per_point=1,
             trace_average=1,
         )
@@ -246,7 +263,6 @@ class TestNA(TestPyrpl):
             points=100,
             output_direct="out1",
             input="out1",
-            running_state="stopped",
             trace_average=1,
             amplitude=0.01,
         )
@@ -255,12 +271,15 @@ class TestNA(TestPyrpl):
         self.na.pause()
         sleep(0.05)
         assert self.na.iq.amplitude == 0
+        assert self.na.iq.output_direct == "off"  # a paused NA leaves out1 free
         self.na.continuous()
         sleep(0.05)
         assert self.na.iq.amplitude != 0
+        assert self.na.iq.output_direct == "out1"
         self.na.stop()
         sleep(0.05)
         assert self.na.iq.amplitude == 0
+        assert self.na.iq.output_direct == "off"
 
     def test_iq_autosave_active(self, setup_na):
         """
@@ -272,10 +291,9 @@ class TestNA(TestPyrpl):
     def test_no_write_in_config(self, setup_na):
         """
         Make sure the na isn't continuously writing to config file,
-        even in running mode.
-        :return:
+        even in running mode. Starting the run saves its running state
+        once, so the saves are counted once the run has started.
         """
-
         self.na.setup(
             start_freq=1e5,
             stop_freq=2e5,
@@ -285,15 +303,36 @@ class TestNA(TestPyrpl):
             input="out1",
             amplitude=0.01,
             trace_average=1,
-            running_state="running_continuous",
         )
+        self.na.continuous()
+        sleep(0.1)
+        assert self.na.running_state == "running_continuous"
+        # the main window saves its dock layout when it changed: store it first
+        for widget in self.pyrpl.widgets:
+            widget.save_window_position()
+        # record where each save during the measurement comes from, so that a
+        # failure names the attribute that was written
+        tree = self.pyrpl.c
+        saves = []
+        original_save = tree._save
 
-        old = self.pyrpl.c._save_counter
-        for _i in range(10):
-            sleep(0.01)
-        new = self.pyrpl.c._save_counter
+        def recording_save(*args, **kwargs):
+            stack = traceback.format_stack(limit=16)[:-1]
+            saves.append("".join(frame for frame in stack if "pyrpl" in frame))
+            return original_save(*args, **kwargs)
+
+        object.__setattr__(tree, "_save", recording_save)
+        try:
+            old = tree._save_counter
+            for _i in range(10):
+                sleep(0.01)
+                APP.processEvents()
+            new = tree._save_counter
+        finally:
+            del tree.__dict__["_save"]
         self.na.stop()
-        assert old == new, (old, new)
+        assert self.na.running_state == "stopped"
+        assert old == new, (old, new, "\n".join(saves))
 
     def test_save_curve(self, setup_na):
 
@@ -306,7 +345,6 @@ class TestNA(TestPyrpl):
             input="out1",
             amplitude=0.01,
             trace_average=1,
-            running_state="running_continuous",
         )
         self.na.single()
         curve = self.na.save_curve()
@@ -324,9 +362,28 @@ class TestNA(TestPyrpl):
             points=100,
             output_direct="out1",
             input="out1",
-            running_state="stopped",
             trace_average=1,
             amplitude=0.01,
         )
         self.na.single()
         assert self.na.iq.amplitude == 0
+        assert self.na.iq.output_direct == "off"
+
+    def test_docstring_example(self, setup_na):
+        """The example of the NetworkAnalyzer docstring runs (issue #435)."""
+        old_settings = self.na.setup_attributes
+        namespace = {"p": self.pyrpl}
+        try:
+            exec(docstring_example(NetworkAnalyzer), namespace)
+            iq_output_after_single = self.na.iq.output_direct
+        finally:
+            self.na.setup_attributes = old_settings
+        # single() switched the output off
+        assert iq_output_after_single == "off"
+        response = namespace["response"]
+        frequencies = namespace["frequencies"]
+        assert len(response) == len(frequencies) == 101
+        assert np.iscomplexobj(response)
+        assert np.isfinite(namespace["magnitude_db"]).all()
+        assert frequencies[0] == pytest.approx(1e3, rel=1e-3)
+        assert frequencies[-1] == pytest.approx(1e6, rel=1e-3)

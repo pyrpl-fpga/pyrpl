@@ -224,7 +224,6 @@ class TestScope(TestPyrpl):
             ch2_active=True,
             rolling_mode=True,
             trace_average=1,
-            running_state="stopped",
         )
         self.pyrpl.rp.scope.single()
         curves = self.pyrpl.rp.scope.save_curve()

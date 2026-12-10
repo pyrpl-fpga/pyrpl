@@ -1,37 +1,41 @@
 """
-This file provides the basic functions to perform asynchronous tasks.
-It provides the 3 functions:
- * ensure_future(coroutine): schedules the task described by the coroutine and
-                             returns a Future that can be used as argument of
-                             the following functions:
- * sleep(time_s): blocks the commandline for time_s, without blocking other
-                  tasks such as gui update...
- * wait(future, timeout=None): blocks the commandline until future is set or
-                               timeout expires.
+Asynchronous tasks of PyRPL: the acquisitions and other long operations are
+coroutines, executed by an asyncio loop while the Qt windows stay responsive.
 
-BEWARE: sleep() and wait() can be used behind a qt slot (for instance in
-response to a QPushButton being pressed), however, they will fail if used
-inside a coroutine. In this case, one should use the builtin await (in
-place of wait) and the asynchronous sleep coroutine provided below (in
-place of sleep):
-  * async_sleep(time_s): await this coroutine to stall the execution for a
-                         time time_s within a coroutine.
+Functions:
 
-These functions are provided in place of the native asyncio functions in
-order to integrate properly within the IPython (Jupyter) Kernel. For this,
-Main loop of the application:
-In an Ipython (Jupyter) notebook with qt integration:
-    %gui qt
-     fut = ensure_future(some_coroutine(), loop=LOOP) # executes anyway in
-the background loop
-#    LOOP.run_until_complete(fut) # only returns when fut is ready
-# BEWARE ! inside some_coroutine, calls to asyncio.sleep_async() have to be
-# made this way:
-#    asyncio.sleep(sleep_time, loop=LOOP)
-# Consequently, there is a coroutine async_utils.async_sleep(time_s)
-# Finally this file provides a sleep() function that waits for the execution of
-# sleep_async and that should be used in place of time.sleep.
+* ``ensure_future(coroutine)``: schedules the coroutine and returns a future,
+  that can be awaited or passed to ``wait()``.
+* ``wait(future, timeout=None)``: blocks until the future (or the coroutine) is
+  done and returns its result; raises ``TimeoutError`` after ``timeout``
+  seconds.
+* ``sleep(time_s)``: blocks for ``time_s`` seconds, in place of
+  ``time.sleep()``.
+* ``sleep_async(time_s)``: the coroutine version of ``sleep()``.
+* ``asyncio_wait(fs, timeout=None, return_when=ALL_COMPLETED)``: the coroutine
+  ``asyncio.wait()``.
 
+``wait()`` and ``sleep()`` are for synchronous code, for example a Qt slot or a
+cell of a notebook. Do not use them inside a coroutine: there, use ``await``
+and ``await sleep_async(time_s)``.
+
+Where the coroutines are executed:
+
+* in a Python script and in IPython in a terminal: by ``LOOP``, a qasync loop
+  driven by the Qt event loop. ``wait()`` and ``sleep()`` run the Qt event loop
+  until the result is ready, so the windows stay responsive. In IPython in a
+  terminal, importing PyRPL also enables ``%gui qt``, so that the windows stay
+  responsive at the prompt.
+* in a Jupyter notebook: by an asyncio loop in a separate thread
+  (``pyrpl-notebook``). A cell is executed by the kernel's asyncio loop, so a
+  ``wait()`` in a cell could not let that loop execute the coroutine. In a
+  cell, ``await`` the future returned by ``ensure_future()`` (or by a
+  ``*_async`` method), or block with ``wait()`` or ``sleep()``. Importing PyRPL
+  processes the Qt events periodically from the kernel's loop (see
+  ``pyrpl/__init__.py``): the windows stay responsive between the cells and
+  while a cell awaits, but not while a cell blocks in ``wait()`` or
+  ``sleep()``. Do not use ``%gui qt`` in a notebook: with ipykernel 7, it can
+  stop the kernel.
 """
 
 import asyncio
@@ -316,9 +320,7 @@ def wait(future, timeout=None):
                 loop.quit()
 
             timeout_timer.timeout.connect(on_timeout)
-            timeout_timer.start(
-                max(0, int(float(timeout) * 1000)) + _QT_WAIT_WATCHDOG_GRACE_MS
-            )
+            timeout_timer.start(max(0, int(float(timeout) * 1000)) + _QT_WAIT_WATCHDOG_GRACE_MS)
 
         while not new_future.done() and not timed_out[0]:
             loop.exec_()

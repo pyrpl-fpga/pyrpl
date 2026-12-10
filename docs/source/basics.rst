@@ -59,46 +59,56 @@ modify the different FPGA registers. We provide a description of the different s
 FPGA modules
 ------------
 
-At the moment, the FPGA code provided with PyRPL implements various Digital Signal Processing modules:
+The FPGA code provided with PyRPL implements various Digital Signal Processing modules. The modules available depend on the FPGA profile loaded (see :doc:`user_guide/fpga_profiles`):
 
 +--------------+------------+--------------------------------------------------------+
-|  Module name |# available | Short description                                      |
+| Module name  | Number     | Short description                                      |
 +==============+============+========================================================+
-|  Scope       | 1          | A 16384 points, 2 channels oscilloscope                |
-|              |            | capable of monitoring internal or external signals     |
+| Scope        | 1          | A 16384 points, 2 channels oscilloscope capable of     |
+|              |            | monitoring internal or external signals                |
 +--------------+------------+--------------------------------------------------------+
 | ASG          | 2          | An arbitrary signal generator capable of generating    |
 |              |            | various waveforms, and even gaussian white noise       |
 +--------------+------------+--------------------------------------------------------+
-| IQ modulator/| 3          | An internal frequency reference is used to digitally   |
-| demodulator  |            | demodulate a given input signal. The frequency         | 
-|              |            | reference can be outputed to serve as a driving signal.| 
+| IQ           | 3          | An internal frequency reference is used to digitally   |
+| modulator/   |            | demodulate a given input signal. The frequency         |
+| demodulator  |            | reference can be output to serve as a driving signal.  |
 |              |            | The slowly varying quadratures can also be used to     |
 |              |            | remodulate the 2 phase-shifted internal references,    |
-|              |            | turning the module                                     |
-|              |            | into a very narrow bandpass filter. See the page       |
-|              |            | :ref:`iq-widget-label` for more details                |
+|              |            | turning the module into a very narrow bandpass filter. |
+|              |            | The oscillator can be started by an external trigger,  |
+|              |            | and, in the cordic_vco profile, be tuned by any DSP    |
+|              |            | signal (VCO). See the page :ref:`iq-widget-label` for  |
+|              |            | more details                                           |
 +--------------+------------+--------------------------------------------------------+
-| PID          |  3         | Proportional/Integrator/Differential feedback modules  |
-|              |            | (In the current version, the differential gain is      |
-|              |            | disabled). The gain of each parameter can be set       |
-|              |            | independently and each module is also equiped with a   |
-|              |            | 4th order linear filter (applied before the PID        |
-|              |            | correction)                                            |
-+--------------+------------+--------------------------------------------------------+  
-| IIR          | 1          | An Infinite Impulse Response filter that can be used to|
-|              |            | realize real-time filters with comlex                  |
-|              |            | transfer-functions                                     |
+| PID          | 3 (2 in    | Proportional/Integrator feedback modules. The gain of  |
+|              | iir32)     | each parameter can be set independently. Depending on  |
+|              |            | the FPGA profile, they also have a band-limited        |
+|              |            | derivative (pid_derivative, arithmetic), a 4th order   |
+|              |            | input filter (legacy, no_iir, pid_derivative) and an   |
+|              |            | external sample-and-hold (default)                     |
++--------------+------------+--------------------------------------------------------+
+| IIR          | 0 or 1     | An Infinite Impulse Response filter that can be used   |
+|              |            | to realize real-time filters with complex              |
+|              |            | transfer-functions: 8 biquads in the default profile,  |
+|              |            | 14 in iir32 and legacy, none in the other profiles     |
++--------------+------------+--------------------------------------------------------+
+| CORDIC       | 0 or 1     | A phase detector, atan2(Q, I) of two DSP signals or of |
+|              |            | the quadratures of an IQ module, also integrated in    |
+|              |            | IQ0 and IQ1 (cordic and cordic_vco profiles)           |
++--------------+------------+--------------------------------------------------------+
+| Arithmetic   | 0 or 1     | Polynomial, product or ratio of two DSP signals        |
+|              |            | (arithmetic profile)                                   |
 +--------------+------------+--------------------------------------------------------+
 | Trigger      | 1          | A module to detect a transition on an analog signal.   |
 +--------------+------------+--------------------------------------------------------+
-| Sampler      | 1          | A module to sample each external or external signal    |
+| Sampler      | 1          | A module to sample each internal or external signal    |
 +--------------+------------+--------------------------------------------------------+
 | Pwm          | 4          | Modules to control the pulse width modulation pins of  |
 |              |            | the redpitaya                                          |
 +--------------+------------+--------------------------------------------------------+
-| Hk           | 1          | House keeping module to monitor redpitaya constants and|
-|              |            | control the LED status                                 |
+| Hk           | 1          | House keeping module to monitor redpitaya constants    |
+|              |            | and control the LED status                             |
 +--------------+------------+--------------------------------------------------------+
 
 Modules can be connected to each other arbitrarily. For this purpose, the modules contain a generic register **input_select** (except for ASG).

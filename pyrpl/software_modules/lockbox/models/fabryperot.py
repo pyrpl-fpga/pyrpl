@@ -73,14 +73,34 @@ class FPTransmission(FPReflection):
         ) * self._lorentz(detuning)
 
 
+def _power_input(lockbox):
+    """Return the input whose level shows whether the cavity is on resonance.
+
+    Dispersive error signals (PDH, tilt) are close to zero both on resonance
+    and far from it, so they cannot decide is_locked on their own. A reflection
+    input is preferred, a transmission input is the fallback, and None is
+    returned when the lockbox has neither.
+    """
+    inputs = list(lockbox.inputs)
+    reflections = [
+        i for i in inputs if isinstance(i, FPReflection) and not isinstance(i, FPTransmission)
+    ]
+    transmissions = [i for i in inputs if isinstance(i, FPTransmission)]
+    candidates = reflections + transmissions
+    return candidates[0] if candidates else None
+
+
 class FPAnalogPdh(InputSignal, Lorentz):
     mod_freq = FrequencyProperty()
     _setup_attributes = InputDirect._setup_attributes + ["mod_freq"]
     _gui_attributes = InputDirect._gui_attributes + ["mod_freq"]
 
     def is_locked(self, loglevel=logging.INFO):
-        # simply perform the is_locked with the reflection error signal
-        return self.lockbox.inputs.reflection.is_locked(loglevel=loglevel)
+        power_input = _power_input(self.lockbox)
+        if power_input is None:
+            # no power signal available: the error signal is the best we have
+            return super().is_locked(loglevel=loglevel)
+        return power_input.is_locked(loglevel=loglevel)
 
     def expected_signal(self, setpoint):
         # we neglect offset here because it should really be zero on resonance
@@ -168,9 +188,11 @@ class FPTilt(InputSignal, Lorentz):
         return self.calibration_data.amplitude * self._tilt_normalized(detuning)
 
     def is_locked(self, loglevel=logging.INFO):
-        # simply perform the is_locked with the reflection error signal since
-        # error signal is zero on resonance
-        return self.lockbox.inputs.reflection.is_locked(loglevel=loglevel)
+        power_input = _power_input(self.lockbox)
+        if power_input is None:
+            # no power signal available: the error signal is the best we have
+            return super().is_locked(loglevel=loglevel)
+        return power_input.is_locked(loglevel=loglevel)
 
 
 class FabryPerot(Interferometer):
@@ -204,16 +226,16 @@ class FabryPerot(Interferometer):
     # management of intput/output units
     # setpoint_variable = 'detuning'
     setpoint_unit = SelectProperty(
-        options=["bandwidth", "linewidth", "rel_reflection"],
+        options=["bandwidth", "linewidth"],
         default="bandwidth",
-        doc="""
-                               Unit in which the setpoint of the lock is given: "
-                               - linewidth: FWHM"
-                               - bandwidth: HWHM"
-                               """,
+        ignore_errors=True,  # the saved value may belong to another lockbox class
+        doc="""Unit in which the setpoint of the lock is given:
+               - linewidth: FWHM
+               - bandwidth: HWHM""",
     )
-    # TODO: implement these nonlinear conversions, requires modified logic
-    # - rel_reflection: 0=resonance, 1=infintely far away, negative=other side of the resonance
+    # TODO (issue #359): add these units, once the unit conversion supports
+    # nonlinear conversions (it only uses conversion factors now):
+    # - rel_reflection: 0=resonance, 1=infinitely far away, negative=other side of the resonance
     # - rel_transmission: 1=resonance, 0=infinitely far away, negative=other side of the resonance
 
     _output_units = ["V", "m", "Hz", "nm", "MHz"]
@@ -291,9 +313,9 @@ class HighFinesseInput(InputSignal):
             self._logger.warning("No free scopes left for sweep_acquire_zoom. ")
             return None, None, None
 
-    def calibrate(self, autosave=False):
+    def calibrate(self, autosave=False, timeout_min=1):
         # take a first coarse calibration for trigger threshold estimation
-        curve0, _ = super().sweep_acquire()
+        curve0, _ = super().sweep_acquire(timeout_min=timeout_min)
         if curve0 is None:
             self._logger.warning("Aborting calibration because no scope is available...")
             return None
@@ -355,10 +377,10 @@ class HighFinesseTransmission(HighFinesseInput, FPTransmission):
 
 
 class HighFinesseAnalogPdh(HighFinesseInput, FPAnalogPdh):
-    def calibrate(self, trigger_signal="reflection", autosave=False):
+    def calibrate(self, trigger_signal="reflection", autosave=False, timeout_min=1):
         trigger_signal = self.lockbox.inputs[trigger_signal]
         # take a first coarse calibration for trigger threshold estimation
-        curve0, _ = trigger_signal.sweep_acquire()
+        curve0, _ = trigger_signal.sweep_acquire(timeout_min=timeout_min)
         if curve0 is None:
             self._logger.warning("Aborting calibration because no scope is available...")
             return None

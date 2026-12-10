@@ -1,9 +1,11 @@
+from pathlib import Path
+
+from .notebook_runner import run_notebook
+
+# Checks that PyRPL's asynchronous calls work in a Jupyter kernel. The notebook
+# uses a simulated (_FAKE_) Red Pitaya, so the test needs no hardware.
+NOTEBOOK = Path(__file__).with_name("test_notebook.ipynb")
+
+
 def test_scope_notebook():
-    import nbformat
-    from nbconvert.preprocessors import ExecutePreprocessor
-
-    with open("pyrpl/test/test_ipython_notebook/test_notebook.ipynb") as f:
-        nb = nbformat.read(f, as_version=4)
-
-    ep = ExecutePreprocessor(timeout=300, kernel_name="python3")
-    ep.preprocess(nb, {"metadata": {"path": "./"}})
+    run_notebook(NOTEBOOK, cell_timeout=60, timeout=120)

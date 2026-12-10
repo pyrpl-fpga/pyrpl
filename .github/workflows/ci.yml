@@ -1,8 +1,4 @@
-name: Hardware CI
-
-concurrency:
-  group: redpitaya-hardware
-  cancel-in-progress: false
+name: CI
 
 on:
   push:
@@ -11,13 +7,178 @@ on:
     branches: [ main, master ]
   workflow_dispatch:  # Allows manual triggering from GitHub UI
 
+# A new push to a pull request cancels the run of its previous commit. The
+# other runs (pushes, manual runs) each have a group of their own: they are
+# never cancelled.
+concurrency:
+  group: >-
+    ${{ github.workflow }}-${{ github.event_name == 'pull_request'
+    && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
+  # Tests that do not need a Red Pitaya, on every supported Python version.
+  # Tests marked "hardware" (those using the hardware_session fixture) are
+  # skipped, except those also marked "simulation", which run against the
+  # simulated _FAKE_ Red Pitaya (REDPITAYA_HOSTNAME is not set here).
+  unit:
+    name: Tests without hardware (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ['3.10', '3.11', '3.12', '3.13', '3.14', '3.15']
+
+    steps:
+    - uses: actions/checkout@v6
+
+    - name: Set up Python ${{ matrix.python-version }}
+      uses: actions/setup-python@v6
+      with:
+        python-version: ${{ matrix.python-version }}
+
+    - name: Set up uv
+      uses: astral-sh/setup-uv@v10.2.0
+      with:
+        version: "0.10.11"
+        enable-cache: true
+
+    - name: Install system dependencies
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y xvfb
+
+    - name: Install Python dependencies
+      run: uv sync --locked --python ${{ matrix.python-version }} --extra test --extra qt-pyqt5
+
+    - name: Register Jupyter kernel
+      run: uv run --no-sync python -m ipykernel install --sys-prefix --name python3
+
+    - name: Run tests
+      run: >
+        xvfb-run -a uv run --no-sync python -m pytest
+        pyrpl/test/ pyrpl/test_async/ pyrpl/test_ipython_notebook/
+        -m "not hardware or simulation" --timeout=300
+        --cov=pyrpl --cov-report=xml
+      env:
+        QT_QPA_PLATFORM: offscreen
+
+    - name: Upload coverage to Codecov
+      # also when a test failed: the coverage of the other tests is still valid
+      if: ${{ !cancelled() && matrix.python-version == '3.13' }}
+      uses: codecov/codecov-action@v6
+      with:
+        files: ./coverage.xml
+        flags: unit
+        use_oidc: true
+
+  # The RedPitaya is not always connected. On push / pull_request, an offline
+  # board skips the hardware tests instead of failing them; run the workflow
+  # manually (workflow_dispatch) once the board is back. A manual run with an
+  # offline board fails, since the tests were explicitly requested.
+  check-board:
+    name: Check RedPitaya availability
+    runs-on: [self-hosted]
+    timeout-minutes: 5
+    outputs:
+      available: ${{ steps.probe.outputs.available }}
+    env:
+      REDPITAYA_HOSTNAME: ${{ secrets.REDPITAYA_PUBLIC_IP }}
+      REDPITAYA_SSHPORT: ${{ secrets.REDPITAYA_SSH_PORT }}
+    steps:
+    - name: Probe RedPitaya SSH endpoint
+      id: probe
+      shell: bash
+      run: |
+        available=false
+        if [ -z "$REDPITAYA_HOSTNAME" ] || [ -z "$REDPITAYA_SSHPORT" ]; then
+          # e.g. Dependabot or fork pull requests, which get no repository secrets
+          reason="RedPitaya secrets are not available to this run"
+        else
+          reason="RedPitaya SSH endpoint did not answer"
+          for attempt in 1 2 3; do
+            # Expect an SSH banner, not just an open TCP port.
+            banner=$(timeout 10 bash -c \
+              'exec 3<>/dev/tcp/$REDPITAYA_HOSTNAME/$REDPITAYA_SSHPORT && head -c 4 <&3' \
+              2>/dev/null || true)
+            if [ "$banner" = "SSH-" ]; then
+              available=true
+              break
+            fi
+            echo "Attempt $attempt/3: board not reachable"
+            [ $attempt -lt 3 ] && sleep 10
+          done
+        fi
+        echo "available=$available" >> "$GITHUB_OUTPUT"
+
+        if [ "$available" = true ]; then
+          echo "RedPitaya is reachable"
+        elif [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+          echo "::error::$reason. Connect the board and run the workflow again."
+          exit 1
+        else
+          echo "::warning::$reason. Hardware tests skipped; run the 'CI' workflow manually once the board is connected."
+          echo "### Hardware tests skipped" >> "$GITHUB_STEP_SUMMARY"
+          echo "$reason. Run this workflow manually (Actions → CI → Run workflow) once the board is connected." >> "$GITHUB_STEP_SUMMARY"
+        fi
+
   # Hardware-in-the-loop tests against the real RedPitaya, run on the
   # self-hosted Oracle runner so its IP can stay allowlisted on the Freebox
   # (GitHub-hosted runners have rotating IPs and can't be pinned like this).
-  test:
-    name: Hardware tests (Python ${{ matrix.python-version }})
+  hardware:
+    name: Hardware tests (${{ matrix.profile }})
+    needs: check-board
+    if: needs.check-board.outputs.available == 'true'
+    # Only one job talks to the physical Red Pitaya at a time: the repository
+    # has a single self-hosted runner, which runs one job at a time, and the
+    # jobs of other runs wait for it. No concurrency group here: a group keeps
+    # a single waiting job, so two runs would cancel each other's jobs. If a
+    # second self-hosted runner is added, give the board's runner a label of
+    # its own and select it here.
     runs-on: [self-hosted]
+    # One job per FPGA profile, one after the other. The default profile
+    # runs all hardware tests; the other profiles only the test files of the
+    # features they add or change (requires_fpga markers skip the rest), plus
+    # the register map. The legacy profile is not tested.
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include:
+          - profile: default
+            tests: pyrpl/test/
+          - profile: arithmetic
+            tests: >-
+              pyrpl/test/test_hardware_modules/test_arithmetic.py
+              pyrpl/test/test_hardware_modules/test_pid_na_iq.py
+              pyrpl/test/test_registers.py
+          - profile: cordic
+            tests: >-
+              pyrpl/test/test_hardware_modules/test_cordic.py
+              pyrpl/test/test_registers.py
+          - profile: cordic_vco
+            # the lockbox locks a cavity simulated with the VCO of the IQ modules
+            tests: >-
+              pyrpl/test/test_hardware_modules/test_cordic.py
+              pyrpl/test/test_hardware_modules/test_pid_na_iq.py
+              pyrpl/test/test_registers.py
+              pyrpl/test/test_lockbox.py::TestFabryPerotSimulator
+          - profile: iir32
+            tests: >-
+              pyrpl/test/test_hardware_modules/test_na_iir_pytest.py
+              pyrpl/test/test_registers.py
+          - profile: no_iir
+            tests: >-
+              pyrpl/test/test_hardware_modules/test_pid_na_iq.py
+              pyrpl/test/test_registers.py
+          - profile: pid_derivative
+            tests: >-
+              pyrpl/test/test_hardware_modules/test_pid_na_iq.py
+              pyrpl/test/test_registers.py
     # A degraded remote hardware connection must not monopolize the only
     # physical Red Pitaya runner indefinitely. Normal runs take about 7 min.
     timeout-minutes: 30
@@ -32,31 +193,52 @@ jobs:
       REDPITAYA_PORT: ${{ secrets.REDPITAYA_MONITOR_PORT }}
       REDPITAYA_USER: ${{ secrets.REDPITAYA_USER }}
       REDPITAYA_PASSWORD: ${{ secrets.REDPITAYA_PASSWORD }}
-    strategy:
-      fail-fast: false
-      matrix:
-        python-version: ['3.9', '3.10', '3.11', '3.12', '3.13', '3.14']
-      max-parallel: 1   # only one job talks to the physical RP at a time
-
+      # FPGA profile loaded by the test session (see pyrpl/test/conftest.py)
+      REDPITAYA_FPGA_PROFILE: ${{ matrix.profile }}
+      # The hardware tests run on a single Python version: the other
+      # versions are covered by the unit job.
+      PYTHON_VERSION: "3.13"
+      TESTS: ${{ matrix.tests }}
     steps:
     - uses: actions/checkout@v6
 
-    - name: Set up Python ${{ matrix.python-version }}
+    - name: Set up Python ${{ env.PYTHON_VERSION }}
       uses: actions/setup-python@v6
       with:
-        python-version: ${{ matrix.python-version }}
+        python-version: ${{ env.PYTHON_VERSION }}
 
     - name: Set up uv
-      uses: astral-sh/setup-uv@v9
+      uses: astral-sh/setup-uv@v10.2.0
       with:
         version: "0.10.11"
         # The self-hosted runner retains uv's local cache between jobs.
         enable-cache: false
 
-    - name: Set up display
+    # Qt runs with QT_QPA_PLATFORM=offscreen: no X server is needed (the
+    # former Xvfb step was never used and left a root process behind).
+    - name: Stop processes left by an interrupted job
+      shell: bash
       run: |
-        export DISPLAY=:99
-        sudo Xvfb :99 -screen 0 1024x768x24 > /dev/null 2>&1 &
+        sudo pkill -x Xvfb || true
+        pkill -f "python -m pytest pyrpl/test" || true
+
+    # The runner keeps ~/pyrpl_user_dir between jobs: the curves saved by
+    # every run accumulated there and slowed the GUI tests down run after run.
+    # RUNNER_TEMP is emptied after each job.
+    - name: Use a fresh PyRPL user directory
+      shell: bash
+      run: echo "PYRPL_USER_DIR=$RUNNER_TEMP/pyrpl_user_dir" >> "$GITHUB_ENV"
+
+    # Curves saved in the default user directory by earlier runs, or by
+    # anything run on the runner outside of this workflow
+    - name: Remove curves left on the runner
+      shell: bash
+      run: |
+        dir="$HOME/pyrpl_user_dir/curve"
+        if [ -d "$dir" ]; then
+          echo "$(find "$dir" -name '*.dat' | wc -l) curves ($(du -sh "$dir" | cut -f1)) in $dir"
+          find "$dir" -name '*.dat' -delete
+        fi
 
     - name: Install system dependencies
       run: |
@@ -64,7 +246,7 @@ jobs:
         sudo apt-get install -y qtbase5-dev qt5-qmake
 
     - name: Install Python dependencies
-      run: uv sync --locked --python ${{ matrix.python-version }} --extra test --extra qt-pyqt5
+      run: uv sync --locked --python ${{ env.PYTHON_VERSION }} --extra test --extra qt-pyqt5
 
     - name: Register Jupyter kernel
       run: uv run --no-sync python -m ipykernel install --sys-prefix --name python3
@@ -111,14 +293,16 @@ jobs:
 
     - name: Run tests with retries
       shell: bash
+      # below the job timeout, so that the cleanup steps still run after a hang
+      timeout-minutes: 22
       run: |
         # use a custom global configfile adapted to the hardware for unit tests
         # Connection parameters come from the test job's REDPITAYA_* variables.
         cp ./remote_global_config.yml ./pyrpl/config/global_config.yml
         echo "==========================================="
-        echo "Running full test suite (attempt 1/3)"
+        echo "Running the tests of profile $REDPITAYA_FPGA_PROFILE (attempt 1/3): $TESTS"
         echo "==========================================="
-        if uv run --no-sync python -m pytest pyrpl/test/ --cov=pyrpl --cov-report=xml; then
+        if uv run --no-sync python -m pytest $TESTS -m hardware --timeout=600 --cov=pyrpl --cov-report=xml; then
           echo "All tests passed!"
           exit 0
         fi
@@ -127,7 +311,7 @@ jobs:
         echo "==========================================="
         echo "Re-running failed tests (attempt 2/3)"
         echo "==========================================="
-        if uv run --no-sync python -m pytest pyrpl/test/ --lf --cov=pyrpl --cov-report=xml --cov-append; then
+        if uv run --no-sync python -m pytest $TESTS -m hardware --timeout=600 --lf --cov=pyrpl --cov-report=xml --cov-append; then
           echo "All previously failed tests passed!"
           exit 0
         fi
@@ -136,31 +320,59 @@ jobs:
         echo "==========================================="
         echo "Final retry (attempt 3/3)"
         echo "==========================================="
-        uv run --no-sync python -m pytest pyrpl/test/ --lf --cov=pyrpl --cov-report=xml --cov-append
+        uv run --no-sync python -m pytest $TESTS -m hardware --timeout=600 --lf --cov=pyrpl --cov-report=xml --cov-append
 
       env:
         QT_QPA_PLATFORM: offscreen
 
+    # The lockbox tests in a Jupyter kernel. They need their own pytest
+    # session: the notebook connects to the board, which restarts the monitor
+    # server that the session of the previous step uses. Its coverage (the
+    # kernel is measured too, see [tool.coverage.run] in pyproject.toml) is
+    # added to the coverage of the previous step.
+    - name: Run the lockbox notebook
+      if: matrix.profile == 'default'
+      shell: bash
+      timeout-minutes: 12
+      run: |
+        NOTEBOOK_TEST=pyrpl/test_ipython_notebook/test_lockbox_notebook.py
+        NOTEBOOK_OPTIONS="-m hardware --timeout=900 --cov-append --cov-report=xml"
+        uv run --no-sync python -m pytest $NOTEBOOK_TEST $NOTEBOOK_OPTIONS \
+          || uv run --no-sync python -m pytest $NOTEBOOK_TEST $NOTEBOOK_OPTIONS
+      env:
+        QT_QPA_PLATFORM: offscreen
+
     - name: Upload coverage to Codecov
-      if: matrix.python-version == '3.14'
+      # also when a test failed: the coverage of the other tests is still valid
+      if: ${{ !cancelled() }}
       uses: codecov/codecov-action@v6
       with:
         files: ./coverage.xml
+        flags: hardware-${{ matrix.profile }}
         use_oidc: true
+
+    - name: Stop test processes
+      if: always()
+      shell: bash
+      run: pkill -f "python -m pytest pyrpl/test" || true
 
   # Notification job
   notify:
     runs-on: ubuntu-latest
-    needs: test
+    needs: [unit, check-board, hardware]
     if: always()
 
     steps:
     - name: Notify on success
-      if: ${{ needs.test.result == 'success' }}
-      run: echo "All hardware test jobs completed successfully!"
+      if: ${{ needs.unit.result == 'success' && needs.hardware.result == 'success' }}
+      run: echo "All test jobs completed successfully!"
+
+    - name: Notify on skip
+      if: ${{ needs.unit.result == 'success' && needs.check-board.result == 'success' && needs.hardware.result == 'skipped' }}
+      run: echo "Tests without hardware passed. RedPitaya offline, hardware tests skipped. Run this workflow manually once it is connected."
 
     - name: Notify on failure
-      if: ${{ needs.test.result != 'success' }}
+      if: ${{ needs.unit.result != 'success' || (needs.hardware.result != 'success' && !(needs.check-board.result == 'success' && needs.hardware.result == 'skipped')) }}
       run: |
-        echo "Some hardware test jobs failed or were cancelled"
+        echo "Some test jobs failed or were cancelled"
         exit 1

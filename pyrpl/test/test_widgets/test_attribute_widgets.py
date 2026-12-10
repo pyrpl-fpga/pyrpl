@@ -1,6 +1,7 @@
 import logging
 
 import numpy as np
+import pytest
 from qtpy import QtCore, QtTest
 
 from pyrpl import APP
@@ -10,6 +11,9 @@ from pyrpl.hardware_modules.pid import Pid
 from pyrpl.software_modules import NetworkAnalyzer
 from pyrpl.test.test_base import TestPyrpl
 from pyrpl.widgets.attribute_widgets import DataWidget, NumberAttributeWidget
+
+# passes on the simulated (_FAKE_) Red Pitaya too
+pytestmark = pytest.mark.simulation
 
 logger = logging.getLogger(name=__name__)
 
@@ -46,7 +50,9 @@ class TestAttributeWidgets(TestPyrpl):
     def assert_spin_box(self, mod, widget, name, aw):
         print(f"Testing spinbox widget for {mod.name}.{name}...")
         # make sure the module is not reserved by some other module
-        # (as this would disable the key press response)
+        # (as this would disable the key press response); it is given back
+        # to its owner at the end, which may still be using it
+        owner = mod.owner
         mod.free()
         APP.processEvents()
         # save original value for later
@@ -96,6 +102,8 @@ class TestAttributeWidgets(TestPyrpl):
             setattr(mod, name, original_m_value)
             if original_i is not None:
                 mod.i = original_i
+            if owner is not None:
+                mod.owner = owner
 
     def test_data_widget_no_curve(self):
         """

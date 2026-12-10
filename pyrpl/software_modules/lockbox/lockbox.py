@@ -1,4 +1,5 @@
 import contextlib
+import copy
 import logging
 import re
 from collections import OrderedDict
@@ -7,12 +8,14 @@ from qtpy import QtCore
 
 from ...async_utils import Event, TimeoutError, ensure_future, sleep_async, wait
 from ...attributes import BaseProperty, BoolProperty, FloatProperty, SelectProperty
-from ...module_attributes import ModuleListProperty
+from ...hardware_modules import InputSelectProperty
+from ...module_attributes import ModuleListProperty, ModuleProperty
 from ...modules import SignalLauncher
 from ...pyrpl_utils import all_subclasses, recursive_getattr, time
 from ...widgets.module_widgets import LockboxWidget
 from ...widgets.module_widgets.lockbox_widget import LockboxSequenceWidget
 from . import LockboxModule, LockboxModuleDictProperty
+from .gainoptimizer import GainOptimizer
 from .input import InputDirect, InputFromOutput, InputSignal
 from .output import OutputSignal
 from .stage import Stage, StageOutput
@@ -137,6 +140,8 @@ class Lockbox(LockboxModule):
         self._acquire_lock_task = None
         self._monitor_lock_status_task = None
         self.unlock_event = Event()
+        # number of unlocks detected by the lock monitor (for sleep_while_locked)
+        self._unlock_count = 0
 
     ###################
     # unit management #
@@ -199,7 +204,7 @@ class Lockbox(LockboxModule):
                 class_map[name] = "off"
         # ModuleDict iteration yields module instances (for historical
         # ``for module in container`` usage), not dictionary keys.
-        for name in container:
+        for name in container.keys():  # noqa: SIM118
             if name not in class_map:
                 class_map[name] = type(container[name]).__name__
         return class_map
@@ -220,6 +225,8 @@ class Lockbox(LockboxModule):
         for name, class_name in class_map.items():
             if class_name in [None, False, "off", "Off", "OFF"]:
                 if name in container:
+                    self._disconnect_references(f"{self.name}.{signal_type}s.{name}")
+                    container[name]._disconnect()
                     container.pop(name)
                     if signal_type == "output":
                         self._sync_stage_output_removed(name)
@@ -227,8 +234,11 @@ class Lockbox(LockboxModule):
             signal_class = self._signal_class_from_name(signal_type, class_name)
             if name in container:
                 current_signal = container[name]
-                if isinstance(current_signal, signal_class):
+                # exact type: FPPdh -> FPAnalogPdh must replace the subclass
+                if type(current_signal) is signal_class:
                     continue
+                # the replacement keeps the name, hence the references to it
+                current_signal._disconnect()
                 container.pop(name)
             add_method(signal_class, name=name, emit_signal=False)
 
@@ -330,6 +340,13 @@ class Lockbox(LockboxModule):
     sequence = ModuleListProperty(Stage, default=[{}])
     sequence._widget_class = LockboxSequenceWidget
 
+    # adjusts the gain factor of the final stage while locked
+    gain_optimizer = ModuleProperty(GainOptimizer)
+
+    # config key, in the branch of the lockbox, of the settings of the other
+    # lockbox classes: they are restored when a class is selected again
+    _SAVED_CLASSES = "saved_classes"
+
     # current state of the lockbox
     current_state = StateSelectProperty(
         options=(lambda inst: ["unlock", "sweep", "lock_on"] + list(range(len(inst.sequence)))),
@@ -376,12 +393,13 @@ class Lockbox(LockboxModule):
         """
         curves = []
         for input in self.inputs:
+            # one failing input must not prevent the calibration of the others
             try:
                 c = input.calibrate(autosave=autosave, timeout_min=timeout_min)
                 if c is not None:
                     curves.append(c)
-            except Exception as e:
-                print(e)
+            except Exception:
+                self._logger.exception("Calibration of input %s failed.", input.name)
         return curves
 
     def get_analog_offsets(self, duration=1.0):
@@ -430,6 +448,7 @@ class Lockbox(LockboxModule):
         while self.current_state not in ["unlock", "sweep"]:
             new_status = self.is_locked()
             if self.current_state == "lock_on" and not new_status:  # elf.lock_status:
+                self._unlock_count += 1
                 if not self.unlock_event.is_set():
                     self.unlock_event.set()
                     self.unlock_event = Event()
@@ -442,18 +461,12 @@ class Lockbox(LockboxModule):
                 self.log_lockstatus()
             await sleep_async(self.lockstatus_interval)
 
-    async def _lock_async(self, retry_times=1, **kwds):
+    async def _lock_async(self, retry_times=1):
         """
         Launches the full lock sequence, stage by stage until the end.
-        optional kwds are stage attributes that are set after iteration through
-        the sequence, e.g. a modified setpoint.
         retry_times is used to specify the number of tries. 1 means,
         only one try is allowed, 0 means infinite retries.
         """
-        # iterate through locking sequence:
-        # unlock -> sequence
-        # self.unlock()
-        # modify last stage according to provided kwds
         current_try = 0
         while retry_times == 0 or current_try < retry_times:
             for stage in self.sequence:
@@ -462,39 +475,103 @@ class Lockbox(LockboxModule):
                 return True
             current_try += 1
         return False
-        # self.final_stage.enable()
+
+    def _set_final_stage(self, kwds):
+        """Sets the attributes kwds (e.g. setpoint=0.5) of the final stage of
+        the sequence, for lock() and lock_async()."""
+        if not kwds:
+            return
+        if len(self.sequence) == 0:
+            raise ValueError("The lock sequence has no stage to modify.")
+        final_stage = self.sequence[-1]
+        invalid = sorted(set(kwds) - set(final_stage._setup_attributes))
+        if invalid:
+            raise TypeError(
+                f"Unexpected keyword arguments {invalid}: the valid ones are "
+                f"the stage attributes {final_stage._setup_attributes}."
+            )
+        final_stage.setup(**kwds)
 
     def lock_async(self, retry_times=1, **kwds):
         """
         Launches the full lock sequence, stage by stage until the end.
-        optional kwds are stage attributes that are set after iteration through
-        the sequence, e.g. a modified setpoint.
+        Returns a future whose result is True if the lockbox is locked at the
+        end of the sequence, False otherwise.
+
+        retry_times is the number of tries: 1 means only one try, 0 means
+        infinite retries.
+        kwds are attributes of the final stage of the sequence, set before the
+        sequence starts and kept in the sequence, e.g.
+        lock_async(setpoint=0.5, gain_factor=2.0).
         """
-        self._acquire_lock_task = ensure_future(self._lock_async(retry_times=retry_times, **kwds))
+        self._set_final_stage(kwds)
+        self._acquire_lock_task = ensure_future(self._lock_async(retry_times=retry_times))
         return self._acquire_lock_task
 
     def lock(self, timeout=None, retry_times=1, **kwds):
         """
-        Same as lock_async except it only returns a boolean at the end of the
-        lock sequence.
+        Same as lock_async, but waits for the end of the lock sequence and
+        returns True if the lockbox is locked, False otherwise.
+
+        timeout is the maximum duration of the lock acquisition in seconds.
+        When it expires, the lock sequence is stopped and lock() returns
+        False; the outputs stay as the sequence left them (unlock() releases
+        them). With timeout=None (default), lock() waits for the end of the
+        sequence (with retry_times=0, until the lockbox is locked).
         """
-        return wait(self.lock_async(retry_times=retry_times, timeout=timeout, **kwds))
+        self._set_final_stage(kwds)
+        # In a notebook, force_background runs the sequence in PyRPL's
+        # background loop, so that the cell can wait for it (as for single()).
+        self._acquire_lock_task = ensure_future(
+            self._lock_async(retry_times=retry_times), force_background=True
+        )
+        try:
+            return wait(self._acquire_lock_task, timeout=timeout)
+        except TimeoutError:
+            self._logger.warning(
+                "The lock was not acquired within %s s: the lock sequence was stopped.",
+                timeout,
+            )
+            return False
+
+    # interval at which sleep_while_locked checks for an unlock (s)
+    _SLEEP_WHILE_LOCKED_INTERVAL = 0.02
+
+    async def _sleep_while_locked_async(self, time_to_sleep):
+        if not (self.current_state == "lock_on" and self.is_locked()):
+            self._logger.error("Error during measurement - cavity unlocked. Aborting sleep...")
+            return False
+        # The lock monitor counts the unlocks it detects (every
+        # lockstatus_interval). A change of state (unlock(), sweep(), a new
+        # lock sequence) also ends the sleep.
+        unlock_count = self._unlock_count
+        end = time() + time_to_sleep
+        while self.current_state == "lock_on" and self._unlock_count == unlock_count:
+            remaining = end - time()
+            if remaining <= 0:
+                return True
+            await sleep_async(min(remaining, self._SLEEP_WHILE_LOCKED_INTERVAL))
+        return False
+
+    def sleep_while_locked_async(self, time_to_sleep):
+        """
+        Same as sleep_while_locked, but returns immediately a future whose
+        result is the result of sleep_while_locked.
+        """
+        return ensure_future(self._sleep_while_locked_async(time_to_sleep))
 
     def sleep_while_locked(self, time_to_sleep):
         """
-        wait for time_to_sleep and returns True if no unlock occured.
-        Otherwise, returns False as soon as unlock occurs.
+        Waits for time_to_sleep (s) and returns True if the lockbox stayed
+        locked. Returns False as soon as the lock monitor detects an unlock
+        (it checks the lock every lockstatus_interval) or the lockbox leaves
+        the lock, and immediately if the lockbox is not locked.
         """
-        if self.current_state == "lock_on" and self.is_locked():
-            try:
-                wait(ensure_future(self.unlock_event.wait()), timeout=time_to_sleep)
-            except TimeoutError:
-                return True
-            else:
-                return False
-        else:
-            self._logger.error("Error during measurement - cavity unlocked. Aborting sleep...")
-            return False
+        # In a notebook, force_background runs the sleep in PyRPL's background
+        # loop, so that the cell can wait for it (as for lock()).
+        return wait(
+            ensure_future(self._sleep_while_locked_async(time_to_sleep), force_background=True)
+        )
 
     def is_locked(self, input=None, loglevel=logging.INFO):
         """returns True if locked, else False. Also updates an internal
@@ -532,7 +609,8 @@ class Lockbox(LockboxModule):
             return input.is_locked()
 
     def is_locked_and_final(self, loglevel=logging.INFO):
-        return self.current_state == self.sequence[-1] and self.is_locked(loglevel=loglevel)
+        """returns True if the final stage of the sequence is active and locked"""
+        return self.current_stage is self.sequence[-1] and self.is_locked(loglevel=loglevel)
 
     @classmethod
     def _make_Lockbox(cls, parent, name):
@@ -567,8 +645,14 @@ class Lockbox(LockboxModule):
         )
         # save names such that lockbox object can be deleted
         pyrpl, name = self.pyrpl, self.name
+        new_class = self.classname
         # launch signal for widget deletion
         self._signal_launcher.delete_widget.emit()
+        # leave the hardware as if this lockbox had never existed
+        self._disconnect()
+        # keep the settings of this class for a later return to it, and
+        # replace them by the settings saved for the new class
+        self._swap_class_settings(type(self).__name__, new_class)
         # delete former lockbox (free its resources)
         self._clear()
         # Make sure that the former lockbox won't mess up with pyrpl
@@ -576,25 +660,110 @@ class Lockbox(LockboxModule):
         self.parent = None
         # make a new object
         new_lockbox = Lockbox._make_Lockbox(pyrpl, name)
-        new_lockbox._classname = self.classname
+        new_lockbox._classname = new_class
         # update references
         setattr(pyrpl, name, new_lockbox)  # pyrpl.lockbox = new_lockbox
         pyrpl.software_modules.append(new_lockbox)
+        # apply the restored settings, as at the start of PyRPL
+        new_lockbox._load_setup_attributes()
+        # the saved signal classes must be those of the new class: the next
+        # start of PyRPL could not load the classes of another one
+        new_lockbox._save_signal_class_map("input")
+        new_lockbox._save_signal_class_map("output")
         # create new dock widget
         for w in pyrpl.widgets:
             w.reload_dock_widget(name)
+
+    def _stop_tasks(self):
+        """Stop the lock sequence and the monitoring of the lock status."""
+        if self._acquire_lock_task is not None:
+            self._acquire_lock_task.cancel()
+        if self._monitor_lock_status_task is not None:
+            self._monitor_lock_status_task.cancel()
+
+    def _disconnect(self):
+        """Leave the hardware as if this lockbox had never existed.
+
+        Stops the lock, resets the PIDs and IQ modules of the signals and
+        disconnects them from the analog outputs, and switches off the inputs
+        of the other modules that listen to a signal of this lockbox (such an
+        input could not be loaded any more once the signal is gone). Used when
+        the lockbox class changes, not when PyRPL closes: a running lock must
+        survive the end of a session."""
+        self._stop_tasks()
+        self.gain_optimizer.stop()
+        self._disconnect_references(self.name)
+        for signal in list(self.inputs) + list(self.outputs):
+            signal._disconnect()
+
+    def _references(self, path):
+        """Yield (module, attribute, signal name) for the inputs of the other
+        modules that select the lockbox signal at path (e.g.
+        'lockbox.inputs.port1'), or any signal below path (e.g. 'lockbox')."""
+        for module in self.pyrpl.modules:
+            if module is self:
+                continue
+            for attribute in module._setup_attributes:
+                if not isinstance(getattr(type(module), attribute, None), InputSelectProperty):
+                    continue
+                # the selected signal name, read without validating it
+                value = getattr(module, "_" + attribute, None)
+                if isinstance(value, str) and (value == path or value.startswith(path + ".")):
+                    yield module, attribute, value
+
+    def _disconnect_references(self, path):
+        """Switch off the inputs of the other modules that listen to the
+        lockbox signal at path, or to any signal below path."""
+        for module, attribute, value in list(self._references(path)):
+            self._logger.info(
+                "%s.%s listened to %s, which is removed: switching it off.",
+                module.name,
+                attribute,
+                value,
+            )
+            setattr(module, attribute, "off")
+
+    def _refresh_references(self, path):
+        """Select again the lockbox signal at path in the modules that listen
+        to it, so that they follow the DSP signal it now resolves to (e.g. the
+        PID that an output reserved at its first use)."""
+        for module, attribute, value in list(self._references(path)):
+            setattr(module, attribute, value)
+
+    def _swap_class_settings(self, old_class, new_class):
+        """In the config, archive the settings of old_class and replace them by
+        the archived settings of new_class, if any."""
+        branch = self.c
+        archive = branch._get_or_create(self._SAVED_CLASSES)
+        kept = ("classname", self._SAVED_CLASSES)
+        settings = {
+            key: copy.deepcopy(value) for key, value in branch._data.items() if key not in kept
+        }
+        if settings:
+            archive[old_class] = settings
+        for key in [key for key in branch._keys() if key not in kept]:
+            branch._pop(key)
+        if new_class in archive:
+            restored = copy.deepcopy(archive._data[new_class])
+            archive._pop(new_class)
+            for key, value in restored.items():
+                branch[key] = value
 
     def _clear(self):
         """returns a new Lockbox object of the type defined by the classname
         variable in the config file"""
         pyrpl, name = self.pyrpl, self.name
-        if self._acquire_lock_task is not None:  # stop any lock sequence in place
-            self._acquire_lock_task.cancel()
-        if self._monitor_lock_status_task is not None:  # stop any lock
-            # sequence in place
-            self._monitor_lock_status_task.cancel()
+        self._stop_tasks()
+        # the sweep asg is not a submodule: free it explicitly, otherwise
+        # every classname change after a sweep keeps one more asg reserved
+        if getattr(self, "_asg", None) is not None:
+            self.pyrpl.asgs.free(self._asg)
+            self._asg = None
 
-        super()._clear()
+        # Detach from pyrpl before clearing the submodules. Freeing their
+        # hardware modules reloads saved settings, whose validation lists the
+        # signals of all software modules: a listed output of this lockbox
+        # that was already cleared would reserve a new PID that nothing frees.
         setattr(pyrpl, name, None)  # pyrpl.lockbox = None
         try:
             self.parent.software_modules.remove(self)
@@ -607,6 +776,7 @@ class Lockbox(LockboxModule):
                 self.name,
                 str(self.parent.software_modules),
             )
+        super()._clear()
 
         # redirect all attributes of the old lockbox to the new/future lockbox
         # object
@@ -660,11 +830,11 @@ class Lockbox(LockboxModule):
         for o in self.outputs:
             d[o.name + "_mean"] = o.mean
             d[o.name + "_rms"] = o.rms
-            d[o.name + "_pid_setpoint"] = o.pid.setpoint
-            d[o.name + "_pid_p"] = o.pid.p
-            d[o.name + "_pid_i"] = o.pid.i
-            d[o.name + "_pid_ival"] = o.pid.ival
-            d[o.name + "_pid_input"] = o.pid.input
+            pid = getattr(o, "_pid", None)  # None if the output was never used
+            for attribute in ("setpoint", "p", "i", "ival", "input"):
+                d[o.name + "_pid_" + attribute] = (
+                    getattr(pid, attribute) if pid is not None else None
+                )
         dd = dict()
         for k in d:
             dd[self.pyrpl.name + "_" + k] = d[k]
@@ -755,6 +925,8 @@ class Lockbox(LockboxModule):
         """Remove an output from the lockbox."""
         name = output.name
         self._signal_launcher.output_deleted.emit([output])
+        self._disconnect_references(f"{self.name}.outputs.{name}")
+        output._disconnect()
         self._sync_stage_output_removed(name)
         self.outputs.pop(name)
         self._save_signal_class_map("output")
@@ -779,6 +951,8 @@ class Lockbox(LockboxModule):
         """Remove an input from the lockbox."""
         name = input.name
         self._signal_launcher.remove_input.emit([input])
+        self._disconnect_references(f"{self.name}.inputs.{name}")
+        input._disconnect()
         self.inputs.pop(name)
         self._save_signal_class_map("input")
         self._refresh_stage_input_options()

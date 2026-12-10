@@ -52,7 +52,12 @@ should not be used.
 
 
 module red_pitaya_dsp #(
-	parameter MODULES = 8
+	parameter MODULES = 8,
+	parameter PID_DERIVATIVE = 0,
+	parameter PID_FILTERSTAGES = 0,
+	parameter PID_DERIVATIVE_FILTER_SHIFT = 4,
+	parameter IQ_VCO = 0,
+	parameter ARITHMETIC = 0
 )
 (
    // signals
@@ -68,6 +73,8 @@ module red_pitaya_dsp #(
    input      [ 14-1: 0] asg1_i,
    input      [ 14-1: 0] asg2_i,
    input      [ 14-1: 0] asg1phase_i,
+   input      [ 16-1: 0] iq_trigger_i,
+   input      [ 16-1: 0] pid_enable_i,
 
    // pwm outputs
    output     [ 14-1: 0] pwm0,
@@ -318,11 +325,17 @@ assign diff_input_signal[1] = diff_output_signal[0]; // difference input of PID1
 assign diff_input_signal[2] = {14{1'b0}};      // difference input of PID2 is zero
 
 generate for (j = 0; j < 3; j = j+1) begin
-   red_pitaya_pid_block i_pid (
+   red_pitaya_pid_block #(
+     .DERIVATIVE              ( PID_DERIVATIVE              ),
+     .INPUT_REGISTER          ( PID_DERIVATIVE && (PID_FILTERSTAGES > 0) ),
+     .FILTERSTAGES            ( PID_FILTERSTAGES            ),
+     .DERIVATIVE_FILTER_SHIFT ( PID_DERIVATIVE_FILTER_SHIFT )
+   ) i_pid (
      // data
      .clk_i        (  clk_i          ),  // clock
      .rstn_i       (  rstn_i         ),  // reset - active low
      .sync_i       (  sync[j]        ),  // syncronization of different dsp modules
+     .external_enable_i ( pid_enable_i ), // active-high external PID enable inputs
      .dat_i        (  input_signal [j] ),  // input data
      .dat_o        (  output_direct[j]),  // output data
 	 .diff_dat_i   (  diff_input_signal[j] ),  // input data for differential mode
@@ -367,7 +380,12 @@ assign trig_o = trig_signal;
 
 //IIR module 
 generate for (j = 4; j < 5; j = j+1) begin
-    red_pitaya_iir_block iir (
+    red_pitaya_iir_block #(
+         .IIRBITS(24),
+         .IIRSHIFT(21),
+         .IIRSTAGES(8),
+         .IIRSIGNALBITS(24)
+      ) iir (
 	     // data
 	     .clk_i        (  clk_i          ),  // clock
 	     .rstn_i       (  rstn_i         ),  // reset - active low
@@ -395,6 +413,7 @@ generate for (j = 5; j < 7; j = j+1) begin
 	     .clk_i        (  clk_i          ),  // clock
 	     .rstn_i       (  rstn_i         ),  // reset - active low
          .sync_i       (  sync[j]        ),  // syncronization of different dsp modules
+         .external_trigger_i ( iq_trigger_i ),
 	     .dat_i        (  input_signal [j] ),  // input data
 	     .dat_o        (  output_direct[j]),  // output data
 		 .signal_o     (  output_signal[j]),  // output signal
@@ -422,6 +441,7 @@ generate for (j = 7; j < 8; j = j+1) begin
          .clk_i        (  clk_i          ),  // clock
          .rstn_i       (  rstn_i         ),  // reset - active low
          .sync_i       (  sync[j]        ),  // syncronization of different dsp modules
+         .external_trigger_i ( iq_trigger_i ),
          .dat_i        (  input_signal [j] ),  // input data
          .dat_o        (  output_direct[j]),  // output data
          .signal_o     (  output_signal[j]),  // output signal

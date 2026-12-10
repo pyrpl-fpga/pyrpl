@@ -234,6 +234,11 @@ class ModuleDict(Module):
         # 'for submodule in modulecontainer: submodule.do_sth()'
         return iter(self.values())
 
+    def __contains__(self, key):
+        # without this, 'in' would fall back to __iter__ and compare against
+        # submodules instead of keys
+        return key in self.keys()
+
     @property
     def setup_attributes(self):
         return super().setup_attributes
@@ -265,6 +270,9 @@ class ModuleDict(Module):
         if key in self._setup_attributes:
             self._setup_attributes.remove(key)
         module._clear()
+        # forget the cleared instance: a module added later under the same name
+        # (e.g. with another class) must be a new one
+        self.__dict__.pop("_" + key, None)
         if self.c is not None and key in self.c:
             self.c._pop(key)
         delattr(self.__class__, key)

@@ -16,15 +16,28 @@ from ...widgets.module_widgets import OutputSignalWidget
 
 
 class AdditionalFilterAttribute(FilterProperty):
-    # proxy to the pid inputfilter attribute that emits a signal when changed
+    """Proxy to the inputfilter of the output's PID, which emits a signal when
+    changed. While the output has no PID reserved, the value is kept here and
+    applied when the PID is reserved."""
+
     def valid_frequencies(self, obj):
-        return obj.pid.__class__.inputfilter.valid_frequencies(obj.pid)
+        pid = obj._pid_model
+        return pid.__class__.inputfilter.valid_frequencies(pid)
 
     def get_value(self, obj):
-        return obj.pid.inputfilter
+        pid = getattr(obj, "_pid", None)
+        if pid is not None:
+            return pid.inputfilter
+        if not hasattr(obj, "_additional_filter"):
+            # no filter, in each filter stage of the PIDs of this FPGA profile
+            obj._additional_filter = [0] * len(obj._pid_model.inputfilter)
+        return obj._additional_filter
 
     def set_value(self, obj, value):
-        obj.pid.inputfilter = value
+        obj._additional_filter = value
+        pid = getattr(obj, "_pid", None)
+        if pid is not None:
+            pid.inputfilter = value
         obj.lockbox._signal_launcher.update_transfer_function.emit([obj])
 
 
@@ -34,13 +47,18 @@ class OutputSignal(Signal):
     output defines:
       - name: the name of the output.
       - dc_gain: how much the model's variable is expected to change for 1 V
-        on the output (in *unit*)
+        on the output (in *unit*). With the correct sign, stages need a
+        negative gain_factor (see the sign convention of Stage.gain_factor).
       - unit: see above, should be one of the units available in the model.
       - sweep_amplitude/offset/frequency/waveform: what properties to use when
         sweeping the output
       - output_channel: what physical output is used.
-      - p/i: the gains to use in a loop: those values are to be understood as
-        full loop gains (p in [1], i in [Hz])
+      - p/i/d: the gains to use in a loop: those values are to be understood as
+        full loop gains (p in [1], i and d in [Hz]). ``d`` is the derivative
+        unity-gain frequency, so smaller nonzero magnitudes mean more
+        derivative gain.
+      - derivative_filter_ratio: derivative roll-off frequency divided by
+        the derivative unity-gain frequency.
       - additional_filter: a filter (4 cut-off frequencies) to add to the loop
         (in sweep and lock mode)
       - extra_module: extra module to add just before the output (usually iir).
@@ -65,6 +83,8 @@ class OutputSignal(Signal):
         "output_channel",
         "p",
         "i",
+        "d",
+        "derivative_filter_ratio",
         "additional_filter",
         "analog_filter_cutoff",
         "extra_module",
@@ -100,6 +120,22 @@ class OutputSignal(Signal):
     )
     p = FloatProperty(min=-1e10, max=1e10, call_setup=True)
     i = FloatProperty(min=-1e10, max=1e10, call_setup=True)
+    d = FloatProperty(
+        default=0.0,
+        min=-Pid._DERIVATIVE_NORM,
+        max=Pid._DERIVATIVE_NORM,
+        increment=Pid.d.increment,
+        call_setup=True,
+        doc="Full-loop derivative unity-gain frequency [Hz]. Zero disables it.",
+    )
+    derivative_filter_ratio = FloatProperty(
+        default=5.0,
+        min=3.0,
+        max=10.0,
+        increment=0.1,
+        call_setup=True,
+        doc="Derivative roll-off divided by derivative unity-gain frequency.",
+    )
     # additional filter properties
     additional_filter = AdditionalFilterAttribute()  # call_setup=True)
     extra_module = SelectProperty(["None", "iir", "pid", "iq"], call_setup=True)
@@ -122,14 +158,206 @@ class OutputSignal(Signal):
     )
 
     def signal(self):
-        return self.pid.name
+        """The PID of this output, or 'off' if the output was never used.
+        Listing the signals (scopes, input selectors) must not reserve PIDs."""
+        pid = getattr(self, "_pid", None)
+        return pid.name if pid is not None else "off"
+
+    @property
+    def derivative_available(self):
+        """Whether the selected FPGA profile implements the PID derivative."""
+        return "pid_derivative" in self.pyrpl.rp.fpga_profile.capabilities
+
+    @staticmethod
+    def _scaled_pid_gains(p, i, d, external_loop_gain, gain_factor):
+        """Convert full-loop P/I/D settings into hardware PID settings.
+
+        P and I are ordinary gains and therefore scale with the requested
+        stage gain.  The hardware's D setting is an inverse gain (a unity-gain
+        frequency), so it scales by the reciprocal factor.
+        """
+        gain_scale = gain_factor / external_loop_gain
+        p_pid = p * gain_scale
+        i_pid = i * gain_scale
+        d_pid = 0.0 if d == 0 or gain_scale == 0 else d / gain_scale
+        return p_pid, i_pid, d_pid
+
+    @staticmethod
+    def _design_pid_response(
+        frequencies,
+        p,
+        i,
+        d,
+        derivative_filter_ratio,
+        analog_filter_cutoff,
+        frequency_correction=1.0,
+    ):
+        """Return the PID and single-pole actuator response used for design."""
+        derivative_filter_shift = 4
+        if d != 0:
+            derivative_filter_shift = Pid._select_derivative_filter_shift(
+                abs(d) * derivative_filter_ratio,
+                frequency_correction,
+            )
+        controller = Pid._pid_transfer_function(
+            frequencies,
+            p=p,
+            i=i,
+            d=d,
+            derivative_filter_shift=derivative_filter_shift,
+            frequency_correction=frequency_correction,
+        )
+        actuator = Pid._filter_transfer_function(
+            frequencies,
+            analog_filter_cutoff,
+            frequency_correction=frequency_correction,
+        )
+        return controller * actuator
+
+    @classmethod
+    def _assisted_pi_gains(
+        cls,
+        unity_frequency,
+        analog_filter_cutoff,
+        d=0,
+        derivative_filter_ratio=5.0,
+        frequency_correction=1.0,
+    ):
+        """Choose P and I while accounting for a configured derivative term.
+
+        The PI zero remains at the actuator pole.  Its common amplitude is
+        then chosen so that the complete PID/actuator model has unit magnitude
+        at ``unity_frequency``.
+        """
+        if unity_frequency <= 0:
+            return 0.0, 0.0
+        if d == 0:
+            i = unity_frequency
+            return (0.0 if analog_filter_cutoff == 0 else i / analog_filter_cutoff), i
+
+        frequency = np.asarray([unity_frequency], dtype=float)
+        p_per_i = 0.0 if analog_filter_cutoff == 0 else 1.0 / analog_filter_cutoff
+        pi_basis = cls._design_pid_response(
+            frequency,
+            p=p_per_i,
+            i=1.0,
+            d=0,
+            derivative_filter_ratio=derivative_filter_ratio,
+            analog_filter_cutoff=analog_filter_cutoff,
+            frequency_correction=frequency_correction,
+        )[0]
+        derivative = cls._design_pid_response(
+            frequency,
+            p=0,
+            i=0,
+            d=d,
+            derivative_filter_ratio=derivative_filter_ratio,
+            analog_filter_cutoff=analog_filter_cutoff,
+            frequency_correction=frequency_correction,
+        )[0]
+
+        # |i * PI_basis + derivative| == 1 is a quadratic in the real
+        # integral setting i.  Prefer the non-negative solution nearest the
+        # legacy PI-only value (the requested crossover frequency).
+        a = abs(pi_basis) ** 2
+        b = 2.0 * np.real(pi_basis * np.conj(derivative))
+        c = abs(derivative) ** 2 - 1.0
+        discriminant = b * b - 4.0 * a * c
+        if a == 0 or discriminant < 0:
+            i = max(0.0, -b / (2.0 * a)) if a != 0 else 0.0
+        else:
+            root = np.sqrt(discriminant)
+            roots = ((-b + root) / (2.0 * a), (-b - root) / (2.0 * a))
+            candidates = [value for value in roots if value >= 0]
+            i = (
+                min(candidates, key=lambda value: abs(value - unity_frequency))
+                if candidates
+                else 0.0
+            )
+        p = 0.0 if analog_filter_cutoff == 0 else i / analog_filter_cutoff
+        return p, i
+
+    @classmethod
+    def _pid_unity_frequency(
+        cls,
+        p,
+        i,
+        d,
+        derivative_filter_ratio,
+        analog_filter_cutoff,
+        frequency_correction=1.0,
+    ):
+        """Estimate the crossover nearest the PI-only crossover."""
+        if d == 0:
+            return abs(i)
+        sample_rate = 125e6 * frequency_correction
+        frequencies = np.logspace(-3, np.log10(0.495 * sample_rate), 4096)
+        magnitude = np.abs(
+            cls._design_pid_response(
+                frequencies,
+                p=p,
+                i=i,
+                d=d,
+                derivative_filter_ratio=derivative_filter_ratio,
+                analog_filter_cutoff=analog_filter_cutoff,
+                frequency_correction=frequency_correction,
+            )
+        )
+        error = np.log(np.maximum(magnitude, np.finfo(float).tiny))
+        crossings = np.flatnonzero(error[:-1] * error[1:] <= 0)
+        if len(crossings) == 0:
+            return float(frequencies[np.argmin(abs(error))])
+        estimates = []
+        log_frequencies = np.log(frequencies)
+        for index in crossings:
+            fraction = -error[index] / (error[index + 1] - error[index])
+            estimates.append(
+                np.exp(
+                    log_frequencies[index]
+                    + fraction * (log_frequencies[index + 1] - log_frequencies[index])
+                )
+            )
+        reference = max(abs(i), frequencies[0])
+        return float(min(estimates, key=lambda value: abs(np.log(value / reference))))
 
     @property
     def pid(self):
-        if not hasattr(self, "_pid") or self._pid is None:
-            self._pid = self.pyrpl.pids.pop(self.name)
-            self._setup_pid_output()
+        """The PID of this output. The first access reserves it (see
+        _reserve_pid): code that only needs what all PIDs share (register
+        scaling, delay, clock correction) uses _pid_model instead."""
+        if getattr(self, "_pid", None) is None:
+            self._reserve_pid()
         return self._pid
+
+    @property
+    def _pid_model(self):
+        """The PID of this output if it has one, otherwise any PID, which is
+        read but neither reserved nor modified."""
+        pid = getattr(self, "_pid", None)
+        return pid if pid is not None else self.pyrpl.rp.pid0
+
+    def _reserve_pid(self):
+        """Reserve a PID when the lockbox first drives this output (sweep, lock
+        or offset): reset it, connect it to output_channel, and update the
+        modules that listen to this output by name, which resolved it to 'off'
+        while it had no PID."""
+        additional_filter = self.additional_filter  # no filter, unless set
+        pid = self.pyrpl.pids.pop(self.name)
+        self._pid = pid
+        pid.p = 0
+        pid.i = 0
+        pid.d = 0
+        pid.ival = 0
+        pid.inputfilter = additional_filter
+        # the PID keeps what its previous user wrote: a paused or differential
+        # PID would not lock
+        pid.paused = False
+        pid.pause_gains = "off"
+        pid.differential_mode_enabled = False
+        if "pid_external_pause" in self.pyrpl.rp.fpga_profile.capabilities:
+            pid.pause_source = "off"
+        self._setup_pid_output()
+        self.lockbox._refresh_references(f"{self.lockbox.name}.outputs.{self.name}")
 
     @property
     def is_saturated(self):
@@ -139,8 +367,11 @@ class OutputSignal(Signal):
         True: if the output has saturated
         False: otherwise
         """
-        ival, max, min = self.pid.ival, self.max_voltage, self.min_voltage
-        sample = getattr(self.pyrpl.rp.sampler, self.pid.name)
+        pid = getattr(self, "_pid", None)
+        if pid is None:
+            return False  # an output that was never used drives nothing
+        ival, max, min = pid.ival, self.max_voltage, self.min_voltage
+        sample = getattr(self.pyrpl.rp.sampler, pid.name)
         # criterion for saturation: integrator value saturated
         # and current value (including pid) as well
         return bool((ival > max or ival < min) and (sample > max or sample < min))
@@ -172,12 +403,33 @@ class OutputSignal(Signal):
             self._pid = None
         super()._clear()
 
-    def unlock(self, reset_offset=False):
-        self.pid.p = 0
-        self.pid.i = 0
-        if reset_offset:
-            self.pid.ival = 0
+    def _disconnect(self):
+        """Reset the PID of this output and disconnect it from out1, out2 and the PWMs."""
+        pid = getattr(self, "_pid", None)
+        if pid is None:
+            return
+        pid.p = 0
+        pid.i = 0
+        pid.d = 0
+        pid.ival = 0
+        pid.input = "off"
+        pid.output_direct = "off"
+        for pwm_name in ("pwm0", "pwm1"):
+            pwm = getattr(self.pyrpl.rp, pwm_name, None)
+            if pwm is not None and pwm.input == pid.name:
+                pwm.input = "off"
         self.current_state = "unlock"
+
+    def unlock(self, reset_offset=False):
+        self.current_state = "unlock"
+        pid = getattr(self, "_pid", None)
+        if pid is None:
+            return  # never used: nothing to unlock, and no PID to reserve
+        pid.p = 0
+        pid.i = 0
+        pid.d = 0
+        if reset_offset:
+            pid.ival = 0
         # benefit from the occasion and do proper initialization
         self._setup_pid_output()
 
@@ -247,6 +499,7 @@ class OutputSignal(Signal):
             # to avoid huge gains while transiting
             self.pid.p = 0
             self.pid.i = 0
+            self.pid.d = 0
             self.pid.setpoint = (
                 input.expected_signal(setpoint) + input.calibration_data._analog_offset
             )
@@ -263,10 +516,25 @@ class OutputSignal(Signal):
             if offset is not None:
                 self.pid.ival = offset
             # set gains
-            p_pid = self.p / external_loop_gain * gain_factor
-            i_pid = self.i / external_loop_gain * gain_factor
+            # Sign convention, kept for compatibility with existing
+            # configurations: the FPGA PID computes error = input - setpoint,
+            # so the loop is stable when pid gain * d(input)/d(output) < 0.
+            # The gains below have the sign of gain_factor / external_loop_gain.
+            # When dc_gain and the input model describe the system exactly,
+            # a positive gain_factor therefore gives positive feedback: such
+            # stages need gain_factor < 0 (see Stage.gain_factor).
+            p_pid, i_pid, d_pid = self._scaled_pid_gains(
+                self.p,
+                self.i,
+                self.d,
+                external_loop_gain,
+                gain_factor,
+            )
             self.pid.p = p_pid
             self.pid.i = i_pid
+            if self.derivative_available:
+                self.pid.derivative_filter_ratio = self.derivative_filter_ratio
+                self.pid.d = d_pid
             if (
                 np.abs(p_pid) < self.pid.__class__.p.increment
                 or p_pid > self.pid.__class__.p.max
@@ -290,18 +558,28 @@ class OutputSignal(Signal):
     def _setup(self):
         # synchronize assisted_design parameters with p/i setting
         self._setup_ongoing = True
+        design_d = self.d if self.derivative_available else 0
         if self.assisted_design:
-            self.i = self.desired_unity_gain_frequency
-            if self.analog_filter_cutoff == 0:
-                self.p = 0
-            else:
-                self.p = self.i / self.analog_filter_cutoff
+            self.p, self.i = self._assisted_pi_gains(
+                self.desired_unity_gain_frequency,
+                self.analog_filter_cutoff,
+                d=design_d,
+                derivative_filter_ratio=self.derivative_filter_ratio,
+                frequency_correction=self._pid_model._frequency_correction,
+            )
         else:
-            self.desired_unity_gain_frequency = self.i
             if self.p == 0:
                 self.analog_filter_cutoff = 0
             else:
                 self.analog_filter_cutoff = self.i / self.p
+            self.desired_unity_gain_frequency = self._pid_unity_frequency(
+                self.p,
+                self.i,
+                design_d,
+                self.derivative_filter_ratio,
+                self.analog_filter_cutoff,
+                frequency_correction=self._pid_model._frequency_correction,
+            )
         self._setup_ongoing = False
         # re-enable lock/sweep/unlock with new parameters
         if self.current_state == "sweep":
@@ -344,18 +622,36 @@ class OutputSignal(Signal):
             * input.expected_slope(stage.setpoint)
             * self.lockbox._unit_in_setpoint_unit(output_unit)
         )
-        p = self.p / external_loop_gain * stage.gain_factor
-        i = self.i / external_loop_gain * stage.gain_factor
+        p, i, d = self._scaled_pid_gains(
+            self.p,
+            self.i,
+            self.d,
+            external_loop_gain,
+            stage.gain_factor,
+        )
 
-        p = Pid.p.validate_and_normalize(self.pid, p)
-        i = Pid.i.validate_and_normalize(self.pid, i)
+        p = Pid.p.validate_and_normalize(self._pid_model, p)
+        i = Pid.i.validate_and_normalize(self._pid_model, i)
+        derivative_filter_shift = 4
+        if self.derivative_available:
+            d = Pid.d.validate_and_normalize(self._pid_model, d)
+            if d != 0:
+                derivative_filter_shift = Pid._select_derivative_filter_shift(
+                    abs(d) * self.derivative_filter_ratio,
+                    self._pid_model._frequency_correction,
+                )
+        else:
+            d = 0
 
         result = Pid._transfer_function(
             freqs,
             p=p,
             i=i,
-            frequency_correction=self.pid._frequency_correction,
+            d=d,
+            derivative_filter_shift=derivative_filter_shift,
+            frequency_correction=self._pid_model._frequency_correction,
             filter_values=self.additional_filter,
+            module_delay_cycle=self._pid_model._delay,
         )
         if self.extra_module == "iir":
             result *= self.pyrpl.rp.iir.transfer_function(freqs)
@@ -379,12 +675,22 @@ class OutputSignal(Signal):
             analog_tf = ampl * np.exp(1j * phase)
         # multiply by PID transfer function to get the loop transfer function
         # same as Pid.transfer_function(freqs) but avoids reading registers form FPGA
+        d = self.d if self.derivative_available else 0
+        derivative_filter_shift = 4
+        if d != 0:
+            derivative_filter_shift = Pid._select_derivative_filter_shift(
+                abs(d) * self.derivative_filter_ratio,
+                self._pid_model._frequency_correction,
+            )
         result = analog_tf * Pid._transfer_function(
             freqs,
             p=self.p,
             i=self.i,
-            frequency_correction=self.pid._frequency_correction,
+            d=d,
+            derivative_filter_shift=derivative_filter_shift,
+            frequency_correction=self._pid_model._frequency_correction,
             filter_values=self.additional_filter,
+            module_delay_cycle=self._pid_model._delay,
         )
         if self.extra_module == "iir":
             result *= self.pyrpl.rp.iir.transfer_function(freqs) / self.pyrpl.rp.iir.gain
@@ -448,4 +754,5 @@ class PiezoOutput(OutputSignal):
         default="m/V",
         options=lambda inst: [u + "/V" for u in inst.lockbox._output_units],
         call_setup=True,
+        ignore_errors=True,  # the saved unit may belong to another lockbox class
     )

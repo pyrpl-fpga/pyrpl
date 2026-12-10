@@ -11,11 +11,20 @@ What is PyRPL?
 .. admonition:: PyRPL is an open-source software package providing many instruments on cheap FPGA hardware boards, e.g.:
 
    * oscilloscopes,
-   * network analyzers,
+   * network and spectrum analyzers,
    * lock-in amplifiers,
    * multiple automatic feedback controllers,
-   * digital filters of very high order (24),
+   * digital filters of high order (up to 16 in the default FPGA profile),
+   * phase detectors (CORDIC) and voltage-controlled oscillators for phase locks,
+   * long-term signal recording through a read-only SCPI server,
    * and much more.
+
+
+.. admonition:: PyRPL comes with several FPGA profiles.
+
+   Each profile is a different FPGA image, trading modules against others, e.g. a
+   CORDIC phase detector or an arithmetic module instead of the IIR filter. See
+   :doc:`user_guide/fpga_profiles`.
 
 
 .. admonition:: PyRPL currently runs exclusively on the Red Pitaya.
@@ -68,12 +77,16 @@ Manual
    installation
    gui
    api
+   user_guide/fpga_profiles
+   user_guide/scpi_server
    basics
    developer_guide/index
 
 * :doc:`installation`
 * :doc:`gui`
 * :doc:`api`
+* :doc:`user_guide/fpga_profiles`
+* :doc:`user_guide/scpi_server`
 * :doc:`basics`
 * :doc:`developer_guide/index`
 
@@ -114,8 +127,9 @@ Low-level API example
                  output_direct='out2',  # add pid signal to output 2
                  setpoint=0.05, # pid setpoint of 50 mV
                  p=0.1,  # proportional gain factor of 0.1
-                 i=100,  # integrator unity-gain-frequency of 100 Hz
-                 input_filter = [3e3, 10e3])  # add 2 low-passes (3 and 10 kHz)
+                 i=100)  # integrator unity-gain-frequency of 100 Hz
+    # (the PID input filters, r.pid0.inputfilter, exist only in the
+    # legacy, no_iir and pid_derivative FPGA profiles)
 
     # modify some parameters in real-time
     r.iq0.frequency += 2.3  # add 2.3 Hz to demodulation frequency
@@ -135,6 +149,7 @@ High-level API example
 
     # import pyrpl library
     import pyrpl
+    from pyrpl.async_utils import sleep
 
     # create a Pyrpl object and store the configuration in a file 'filter-cavity.yml'
     p = pyrpl.Pyrpl(config='filter-cavity')
@@ -146,30 +161,35 @@ High-level API example
     p.lockbox.sweep()
 
     # calibrate the cavity parameters
-    p.lockbox.calibrate()
+    p.lockbox.calibrate_all()
 
     # lock to the resonance with a predefined sequence
     p.lockbox.lock()
 
-    # launch two different measurements simultaneously
-    transfer_function = p.network_analyzer.single_async(
-            input='lockbox.reflection', output='out2',
-            start=1e3, stop=1e6, points=10000, rbw=1000)
-    spectrum = p.spectrum_analyzer.single_async(
-            input='in2', span=1e5, trace_averages=10)
+    # set up two different measurements
+    na = p.networkanalyzer
+    na.setup(input='lockbox.inputs.reflection', output_direct='out2',
+             start=1e3, stop=1e6, points=10000, rbw=1000)
+    sa = p.spectrumanalyzer
+    sa.setup(baseband=True, input1_baseband='in2', span=1e5, trace_average=10)
+
+    # launch them simultaneously
+    transfer_function = na.single_async()
+    spectrum = sa.single_async()
 
     # wait for measurements to finish
-    while not transfer_function.done() and not spectrum.done():
+    while not (transfer_function.done() and spectrum.done()):
         # check whether lock was lost
         if not p.lockbox.is_locked():
             # re-lock the cavity
-            p.lockbox.relock()
+            p.lockbox.lock()
             # re-start measurements
-            transfer_function = p.network_analyzer.single_async()
-            spectrum = p.spectrum_analyzer.single_async()
+            transfer_function = na.single_async()
+            spectrum = sa.single_async()
+        sleep(0.1)
 
-    # display a measurement result in the curve browser
-    p.curve_viewer.curve = transfer_function.result()
+    # save the transfer function and display it in the curve viewer
+    p.curveviewer.curve = na.save_curve().pk
 
 
 Additional Resources

@@ -23,6 +23,7 @@ from ..hardware_modules import InputSelectProperty, all_output_directs
 from ..hardware_modules.iq import Iq
 from ..modules import SignalModule
 from ..widgets.module_widgets import NaWidget
+from .module_managers import InsufficientResourceError
 
 
 class NaAcBandwidth(FilterProperty):
@@ -77,43 +78,43 @@ class NetworkAnalyzer(AcquisitionModule, SignalModule):
     Using an IQ module, the network analyzer can measure the complex coherent
     response between an output and any signal in the redpitaya.
 
-    Three example ways on how to use the NetworkAnalyzer:
+    Example: the response of a device connected between out1 and in1, where
+    ``p`` is a :class:`~pyrpl.Pyrpl` object (this example is run by
+    ``pyrpl/test/test_na.py``)::
 
+        import numpy as np
 
-
-    - Example ::
-        p = Pyrpl(...)
         na = p.networkanalyzer
+        na.setup(
+            output_direct="out1",  # output that drives the device
+            input="in1",  # measured signal: an input or any DSP signal
+            start_freq=1e3,  # Hz
+            stop_freq=1e6,  # Hz
+            points=101,
+            logscale=True,
+            rbw=1000,  # resolution bandwidth (Hz)
+            average_per_point=1,
+            amplitude=0.1,  # V
+            acbandwidth=50,  # high-pass filter before the demodulation (Hz)
+            auto_bandwidth=False,
+            auto_amplitude=False,
+            trace_average=1,  # number of sweeps averaged by single()
+        )
+        response = na.single()  # complex response at each frequency
+        frequencies = na.frequencies  # Hz
+        magnitude_db = 20 * np.log10(np.abs(response))
+        phase_deg = np.angle(response, deg=True)
 
-        na.output_direct = "out2"                      # Driving output of the network analyzer
-        na.input = "out2"
-        na.acbandwidth = 4                             # High pass filtering before demodulation
-        na.logscale = True
-        na.trace_average = 1
-        na.average_per_point = average_per_point
-        na.points = points
-
-        na.start_freq = 2e4
-        na.stop_freq = 5e5
-
-        # adapt the resolution bandwidth so the q=rbw/frequency ratio stays constant
-        na.auto_bandwidth = True
-        na.q_factor_min = q_factor_min                # min value of the q=rbw/frequency ratio
-        na.rbw = rbw                                  # Starting resolution bandwidth value
-
-        na.amplitude = 0.2
-        # adapt output amplitude to keep input around target_dbv and avoid saturation
-        na.auto_amplitude = is_auto_amplitude
-        na.target_dbv = -40
-        na.auto_amp_min = 0.001                      # min value of the amplitude
-        na.auto_amp_max = 0.2
-
-        na.start = 100
-        na.stop = 1000
-        freqs = na.frequencies
-        closed_loop_tf = na.single()                 # complex response values
-
-
+    - ``single_async()`` returns a future of the response instead.
+      ``continuous()`` sweeps until ``stop()``. At the end of ``single()``,
+      and on ``stop()``, the output is switched off.
+    - With ``auto_bandwidth=True``, the rbw is lowered at low frequency, so
+      that it stays below frequency / ``q_factor_min``.
+    - With ``auto_amplitude=True``, the amplitude is adjusted at each point,
+      between ``auto_amp_min`` and ``auto_amp_max``, to keep the measured
+      signal near ``target_dbv``.
+    - ``display_unit`` selects the unit of the magnitude in the GUI: dB, or
+      the peak amplitude (Vpk) of the measured signal.
     """
 
     AUTO_AMP_AVG = 20
@@ -450,6 +451,12 @@ class NetworkAnalyzer(AcquisitionModule, SignalModule):
         #        x = self._data_x if not self.is_zero_span() else  \
         #                                        self.start_freq*np.ones(self.points)
 
+        # the spectrum analyzer may have borrowed the IQ module (see
+        # SpectrumAnalyzer._reserve_iq)
+        if self.iq.owner not in (None, self.name):
+            raise InsufficientResourceError(
+                f"The network analyzer cannot start: {self.iq.name} is used by {self.iq.owner}."
+            )
         self.iq.amplitude = 0  # Set the amplitude at 0 before anything else to avoid glitch
         if self.auto_bandwidth:
             self._current_bandwidth = self.auto_rbw_value(
@@ -460,6 +467,7 @@ class NetworkAnalyzer(AcquisitionModule, SignalModule):
 
         self.iq.setup(
             frequency=self.frequencies[0],
+            trigger_source="immediately",
             bandwidth=[self._current_bandwidth, self._current_bandwidth],
             gain=0,
             phase=0,
@@ -509,9 +517,16 @@ class NetworkAnalyzer(AcquisitionModule, SignalModule):
 
     def _stop_acquisition(self):
         """
-        Stop the iq.
+        Stop the iq, and disconnect it from the analog outputs: a stopped or
+        paused network analyzer must not hold out1/out2.
         """
         self.iq.amplitude = 0
+        self.iq.output_direct = "off"
+
+    def _resume_excitation(self):
+        """Reconnect and restart the excitation after a pause."""
+        self.iq.output_direct = self.output_direct
+        self.iq.amplitude = self.amplitude
 
     def _data_ready(self):
         return self._remaining_time() <= 0
@@ -527,7 +542,7 @@ class NetworkAnalyzer(AcquisitionModule, SignalModule):
         if self.current_point == 0:
             self._start_trace_acquisition()
         else:
-            self.iq.amplitude = self.amplitude  # go from pause to resume
+            self._resume_excitation()  # go from pause to resume
         while self.current_point < self.points:
             if self._last_time_benchmark is not None:
                 new_time = timeit.default_timer()
@@ -535,7 +550,7 @@ class NetworkAnalyzer(AcquisitionModule, SignalModule):
             self._last_time_benchmark = timeit.default_timer()
             if self.running_state in ["paused_continuous", "paused_single"]:
                 await self._resume_event.wait()
-                self.iq.amplitude = self.amplitude
+                self._resume_excitation()
             y, amp = await self._point_async(self.current_point, min_delay_ms)
             if self.is_zero_span():
                 now = timeit.default_timer()
@@ -639,6 +654,7 @@ class NetworkAnalyzer(AcquisitionModule, SignalModule):
 
     def _free_up_resources(self):
         self.iq.amplitude = 0
+        self.iq.output_direct = "off"
 
     def _export_columns(self):
         """Exports the complex response and its magnitude and phase as plotted."""

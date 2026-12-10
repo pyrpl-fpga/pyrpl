@@ -37,7 +37,8 @@ class Interferometer(Lockbox):
 
     # management of intput/output units
     # setpoint_variable = 'phase'
-    setpoint_unit = SelectProperty(options=["deg", "rad"], default="deg")
+    # ignore_errors: the saved value may belong to another lockbox class
+    setpoint_unit = SelectProperty(options=["deg", "rad"], default="deg", ignore_errors=True)
 
     _output_units = ["m", "nm"]
     # must provide conversion from setpoint_unit into all other basic units
