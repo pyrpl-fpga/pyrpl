@@ -160,23 +160,36 @@ class NaWidget(AcquisitionModuleWidget):
         self.plot_item.setLogMode(x=log_mod, y=None) # this seems also needed
         self.plot_item_phase.setLogMode(x=log_mod, y=None)
         """
-        self.plot_item.setRange(xRange=[self.module.start_freq, self.module.stop_freq])
-        self.plot_item_phase.setRange(xRange=[self.module.start_freq, self.module.stop_freq])
+        xrange = sorted([self.module.start_freq, self.module.stop_freq])
+        if self.module.is_zero_span():
+            # x is the time since the first point: let it follow the data
+            self.plot_item.enableAutoRange(axis="x")
+        else:
+            if self.module.logscale:  # the view works in log10(x) in log mode
+                xrange = list(np.log10(xrange))
+            self.plot_item.setXRange(*xrange)  # phase plot is x-linked
+        # y may have been fixed by zooming: follow the new data
+        self.plot_item.enableAutoRange(axis="y")
+        self.plot_item_phase.enableAutoRange(axis="y")
 
     def clear_curve(self):
         """
-        Clear all chunks
+        Removes the curve of the previous run, at the start of a new run, and
+        rescales the axes to the new frequency span.
         """
         self.update_period = self.starting_update_rate  # let's assume update of curve takes 50 ms
-        while True:
-            try:
-                chunk = self.chunks.pop()
-                chunk_phase = self.chunks_phase.pop()
-                chunk.clear()
-                chunk_phase.clear()
-            except IndexError:
-                break
+        for chunk in self.chunks:
+            self.plot_item.removeItem(chunk)
+        for chunk_phase in self.chunks_phase:
+            self.plot_item_phase.removeItem(chunk_phase)
+        self.chunks = []
+        self.chunks_phase = []
+        self.last_updated_point = 0
+        self.last_updated_time = 0
+        self.arrow.setVisible(False)
+        self.arrow_phase.setVisible(False)
         self.label_benchmark.setText("")
+        self.autoscale()
 
     def x_log_toggled(self):
         """

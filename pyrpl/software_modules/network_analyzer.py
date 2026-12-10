@@ -193,6 +193,7 @@ class NetworkAnalyzer(AcquisitionModule, SignalModule):
         self._current_bandwidth = -1
         self.measured_time_per_point = np.nan
         self.amplitude_list = None
+        self._n_valid_points = 0  # see last_valid_point
         # self._data_x = None
         super().__init__(parent, name=name)
 
@@ -558,12 +559,13 @@ class NetworkAnalyzer(AcquisitionModule, SignalModule):
                     self._time_first_point = now
                 self.data_x[self.current_point] = now - self._time_first_point
 
-            self._emit_signal_by_name("update_point", self.current_point)
-
             self.data_avg[self.current_point] = (
                 self.data_avg[self.current_point] * (self.current_avg) + y
             ) / (self.current_avg + 1)
             self.current_point += 1
+            self._n_valid_points = max(self._n_valid_points, self.current_point)
+            # emitted once the point is stored, so that the widget can draw it
+            self._emit_signal_by_name("update_point", self.current_point - 1)
         self.current_avg = min(self.current_avg + 1, self.trace_average)
         self._emit_signal_by_name("scan_finished")
         self.current_point = 0
@@ -644,6 +646,8 @@ class NetworkAnalyzer(AcquisitionModule, SignalModule):
             dtype=complex,
         )  # and nan*current_avg = nan
         # even if current_avg = 0
+        self._n_valid_points = 0
+        self._emit_signal_by_name("clear_curve")  # remove the previous run's curve
 
     def _setup(self):
         # self._update_data_x()  # precalculate frequency values
@@ -687,4 +691,12 @@ class NetworkAnalyzer(AcquisitionModule, SignalModule):
 
     @property
     def last_valid_point(self):
-        return self.current_point if self.current_avg <= 1 else self.points
+        """
+        Number of points of data_avg that hold data of the current run.
+
+        It is a counter, not a function of current_point: in a notebook, the
+        acquisition runs in a background thread and the widget handles its
+        signals later, when current_point may already be reset to 0 at the end
+        of the scan.
+        """
+        return self._n_valid_points
