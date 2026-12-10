@@ -7,7 +7,7 @@ from ..attributes import (
     TextProperty,
 )
 from ..curvedb import CurveDB
-from ..memory import MemoryTree
+from ..memory import MemoryTree, load
 from ..modules import Module
 from ..widgets.module_widgets.curve_viewer_widget import CurveViewerWidget
 
@@ -54,11 +54,14 @@ class CurveViewer(Module):
             self.curve_name = self._curve_object.params["name"]
 
     def save_params(self):
-        self.m = MemoryTree()
-        self.m._set_yml(self.params)
-        if self._curve_object is not None:
-            self._curve_object.params = self.self.m._data
-            self._curve_object.save()
+        if self._curve_object is None:
+            return
+        params = load(self.params)
+        if not isinstance(params, dict):
+            self._logger.error("The curve parameters must be a YAML mapping: they were not saved.")
+            return
+        self._curve_object.params = dict(params)
+        self._curve_object.save()
 
     def delete_curve(self):
         if self._curve_object is not None:

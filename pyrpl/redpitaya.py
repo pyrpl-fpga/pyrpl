@@ -300,24 +300,34 @@ class RedPitaya:
             self.parameters["serverbinfilename"] = required_binfilename
             self.c["redpitaya"] = self.parameters
 
+    def _server_files(self):
+        """Packaged monitor_server binaries to try, in order of preference.
+
+        monitor_server_0.95 is a static hard-float build that runs on every OS
+        version; the legacy soft-float monitor_server is only a fallback for
+        OS versions older than 0.95."""
+        if self.os_version.startswith("3."):
+            return ["monitor_server_0.95"]
+        return ["monitor_server_0.95", "monitor_server"]
+
     def _should_reload_server(self):
-        """Return whether the bundled monitor server must be installed."""
+        """Return whether the board does not run one of the packaged monitor servers."""
         if self.parameters["reloadserver"]:
             return True
-        if not self.os_version.startswith("3."):
-            return False
 
         server_path = self.parameters["serverdirname"] + self.parameters["monitor_server_name"]
         self.ssh.ask()
-        result = self.ssh.ask(f"readelf -l {server_path} 2>&1")
-        if "/lib/ld-linux-armhf.so.3" in result:
-            self.logger.debug("Compatible OS 3 monitor_server already installed")
-            return False
+        result = self.ssh.ask(f"md5sum {server_path} 2>&1")
+        for serverfile in self._server_files():
+            local = os.path.join(
+                os.path.dirname(os.path.abspath(__file__)), "monitor_server", serverfile
+            )
+            with open(local, "rb") as binary:
+                if hashlib.md5(binary.read()).hexdigest() in result:
+                    self.logger.debug("Packaged %s already installed", serverfile)
+                    return False
 
-        self.logger.info(
-            "Installing the OS 3 compatible hard-float monitor_server at %s",
-            server_path,
-        )
+        self.logger.info("Installing the packaged monitor_server at %s", server_path)
         return True
 
     def _should_reload_fpga(self):
@@ -563,8 +573,7 @@ class RedPitaya:
         sleep(self.parameters["delay"])
         self.ssh.ask("rw")
         sleep(self.parameters["delay"])
-        self.ssh.ask("mkdir -p " + self.parameters["serverdirname"])
-        sleep(self.parameters["delay"])
+        self._ensure_serverdir()
 
         # send binfile after all checks
         bin_file_path = os.path.join(
@@ -705,22 +714,35 @@ class RedPitaya:
             self.logger.debug("Found recent bitfile. Age: %s", age)
             return True
 
+    def _ensure_serverdir(self):
+        """Create the server directory on the board and verify that it exists.
+
+        Uses a dedicated exec channel instead of the interactive shell, whose
+        output can get out of sync and silently swallow the mkdir command.
+        """
+        directory = self.parameters["serverdirname"]
+        last_output = ""
+        for _i in range(3):
+            _stdin, stdout, stderr = self.ssh.ssh.exec_command(
+                f"mkdir -p {directory} && test -d {directory}"
+            )
+            status = stdout.channel.recv_exit_status()
+            last_output = stderr.read().decode(errors="replace")
+            if status == 0:
+                return
+            self.logger.warning("Could not create %s on the Red Pitaya: %s", directory, last_output)
+            sleep(self.parameters["delay"])
+        raise OSError(f"Could not create directory {directory!r} on the Red Pitaya: {last_output}")
+
     def installserver(self):
         self.endserver()
         sleep(self.parameters["delay"])
         self.ssh.ask("rw")
         sleep(self.parameters["delay"])
-        self.ssh.ask("mkdir -p " + self.parameters["serverdirname"])
-        sleep(self.parameters["delay"])
+        self._ensure_serverdir()
         self.ssh.ask("cd " + self.parameters["serverdirname"])
         # try both versions
-
-        if self.os_version.startswith("3."):
-            serverfiles = ["monitor_server_0.95"]
-        else:
-            serverfiles = ["monitor_server", "monitor_server_0.95"]
-
-        for serverfile in serverfiles:
+        for serverfile in self._server_files():
             sleep(self.parameters["delay"])
             self.put_file(
                 os.path.join(

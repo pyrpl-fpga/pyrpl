@@ -168,3 +168,41 @@ The lockbox widget is represented in the image below.
    :align: center
 
 .. automodule:: pyrpl.widgets.module_widgets.lockbox_widget
+
+
+.. _signal-plotter-widget-label:
+
+Signal Plotter Widget
+=====================
+
+The signal plotter records DSP signals over long periods, from 100 µs to
+hours per point, through the read-only SCPI server. Its settings are at the
+top of the widget, the list of signals to plot on the left and the plot of
+the selected signals over time on the right. It is described in
+:doc:`user_guide/scpi_server`.
+
+
+.. _profile-widgets-label:
+
+Widgets of the FPGA profiles
+============================
+
+Some FPGA profiles add modules, whose widgets appear in the "modules" menu
+when the profile is loaded (see :doc:`user_guide/fpga_profiles`):
+
+* **CORDIC** (``cordic`` and ``cordic_vco`` profiles): ``input_pair`` selects
+  either two independent DSP signals, ``input`` (I) and ``input_q`` (Q), or the
+  filtered quadratures of an IQ module. The output is the phase
+  ``atan2(Q, I)`` in turns, and can be routed to an analog output with
+  ``output_direct``.
+* **Arithmetic** (``arithmetic`` profile): ``operation`` selects the
+  polynomial ``a*input^p + b*input_b^q``, the product ``a*input*input_b`` or
+  the ratio ``a*input/input_b`` of its two inputs. ``input_delay_a`` and
+  ``input_delay_b`` delay the inputs by up to 7 cycles, ``denominator_min``
+  is the smallest denominator accepted by the ratio.
+
+The other widgets follow the profile too: the IQ widget shows the VCO
+settings in the ``cordic_vco`` profile, and the PID widget the derivative
+settings (``d``, ``derivative_filter_ratio``) in the ``pid_derivative`` and
+``arithmetic`` profiles and the external sample-and-hold settings
+(``pause_source``, ``pause_pin``) in the ``default`` profile.

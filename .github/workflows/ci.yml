@@ -7,6 +7,15 @@ on:
     branches: [ main, master ]
   workflow_dispatch:  # Allows manual triggering from GitHub UI
 
+# A new push to a pull request cancels the run of its previous commit. The
+# other runs (pushes, manual runs) each have a group of their own: they are
+# never cancelled.
+concurrency:
+  group: >-
+    ${{ github.workflow }}-${{ github.event_name == 'pull_request'
+    && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   # Tests that do not need a Red Pitaya, on every supported Python version.
   # Tests marked "hardware" (those using the hardware_session fixture) are
@@ -22,7 +31,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ['3.9', '3.10', '3.11', '3.12', '3.13', '3.14']
+        python-version: ['3.10', '3.11', '3.12', '3.13', '3.14', '3.15']
 
     steps:
     - uses: actions/checkout@v6
@@ -59,7 +68,8 @@ jobs:
         QT_QPA_PLATFORM: offscreen
 
     - name: Upload coverage to Codecov
-      if: matrix.python-version == '3.13'
+      # also when a test failed: the coverage of the other tests is still valid
+      if: ${{ !cancelled() && matrix.python-version == '3.13' }}
       uses: codecov/codecov-action@v6
       with:
         files: ./coverage.xml
@@ -123,11 +133,13 @@ jobs:
     name: Hardware tests (${{ matrix.profile }})
     needs: check-board
     if: needs.check-board.outputs.available == 'true'
+    # Only one job talks to the physical Red Pitaya at a time: the repository
+    # has a single self-hosted runner, which runs one job at a time, and the
+    # jobs of other runs wait for it. No concurrency group here: a group keeps
+    # a single waiting job, so two runs would cancel each other's jobs. If a
+    # second self-hosted runner is added, give the board's runner a label of
+    # its own and select it here.
     runs-on: [self-hosted]
-    # only one job talks to the physical Red Pitaya at a time
-    concurrency:
-      group: redpitaya-hardware
-      cancel-in-progress: false
     # One job per FPGA profile, one after the other. The default profile
     # runs all hardware tests; the other profiles only the test files of the
     # features they add or change (requires_fpga markers skip the rest), plus
@@ -149,10 +161,12 @@ jobs:
               pyrpl/test/test_hardware_modules/test_cordic.py
               pyrpl/test/test_registers.py
           - profile: cordic_vco
+            # the lockbox locks a cavity simulated with the VCO of the IQ modules
             tests: >-
               pyrpl/test/test_hardware_modules/test_cordic.py
               pyrpl/test/test_hardware_modules/test_pid_na_iq.py
               pyrpl/test/test_registers.py
+              pyrpl/test/test_lockbox.py::TestFabryPerotSimulator
           - profile: iir32
             tests: >-
               pyrpl/test/test_hardware_modules/test_na_iir_pytest.py
@@ -311,7 +325,26 @@ jobs:
       env:
         QT_QPA_PLATFORM: offscreen
 
+    # The lockbox tests in a Jupyter kernel. They need their own pytest
+    # session: the notebook connects to the board, which restarts the monitor
+    # server that the session of the previous step uses. Its coverage (the
+    # kernel is measured too, see [tool.coverage.run] in pyproject.toml) is
+    # added to the coverage of the previous step.
+    - name: Run the lockbox notebook
+      if: matrix.profile == 'default'
+      shell: bash
+      timeout-minutes: 12
+      run: |
+        NOTEBOOK_TEST=pyrpl/test_ipython_notebook/test_lockbox_notebook.py
+        NOTEBOOK_OPTIONS="-m hardware --timeout=900 --cov-append --cov-report=xml"
+        uv run --no-sync python -m pytest $NOTEBOOK_TEST $NOTEBOOK_OPTIONS \
+          || uv run --no-sync python -m pytest $NOTEBOOK_TEST $NOTEBOOK_OPTIONS
+      env:
+        QT_QPA_PLATFORM: offscreen
+
     - name: Upload coverage to Codecov
+      # also when a test failed: the coverage of the other tests is still valid
+      if: ${{ !cancelled() }}
       uses: codecov/codecov-action@v6
       with:
         files: ./coverage.xml

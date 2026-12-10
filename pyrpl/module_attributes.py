@@ -270,6 +270,9 @@ class ModuleDict(Module):
         if key in self._setup_attributes:
             self._setup_attributes.remove(key)
         module._clear()
+        # forget the cleared instance: a module added later under the same name
+        # (e.g. with another class) must be a new one
+        self.__dict__.pop("_" + key, None)
         if self.c is not None and key in self.c:
             self.c._pop(key)
         delattr(self.__class__, key)

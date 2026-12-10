@@ -1,8 +1,11 @@
 import contextlib
 import logging
+from copy import deepcopy
 
 from pyrpl import APP
+from pyrpl.hardware_modules.iir import IIR
 from pyrpl.software_modules import Lockbox
+from pyrpl.software_modules.module_managers import ModuleManager
 from pyrpl.test.test_attribute import DummyModule
 from pyrpl.test.test_base import TestPyrpl
 from pyrpl.test.test_load_save import scramble_values
@@ -45,6 +48,27 @@ class TestValidateAndNormalize(TestPyrpl):
                     mod.stop()
 
     def assert_validate_and_normalize(self, mod):
+        if isinstance(mod, ModuleManager):
+            self.check_validate_and_normalize(mod)
+            return
+        # The Pyrpl hardware session is shared by all test modules: the
+        # scrambled values would stay on the FPGA for the next tests (e.g.
+        # both voltage limits of every PID at 1 V).
+        original_setup = deepcopy(mod.setup_attributes)
+        try:
+            num_val = 12.0
+            if isinstance(mod, IIR):
+                # as in test_load_save: start from a representable filter, and
+                # change the gain a little. Without poles and zeros, the gain
+                # is a coefficient of the filter: 1 + 12 is outside the range
+                # of the FPGA (+-4 for the 24-bit IIR).
+                mod.setup(zeros=[], poles=[], gain=1.0)
+                num_val = 0.1
+            self.check_validate_and_normalize(mod, num_val)
+        finally:
+            mod.setup_attributes = original_setup
+
+    def check_validate_and_normalize(self, mod, num_val=12.0):
         self.results = []
 
         def check_fpga_value_equals_signal_value(attr_name, list_value):
@@ -62,11 +86,13 @@ class TestValidateAndNormalize(TestPyrpl):
             )
 
         mod._signal_launcher.update_attribute_by_name.connect(check_fpga_value_equals_signal_value)
-        attr_names, attr_vals = scramble_values(mod)
-        APP.processEvents()
-        mod._signal_launcher.update_attribute_by_name.disconnect(
-            check_fpga_value_equals_signal_value
-        )
+        try:
+            attr_names, attr_vals = scramble_values(mod, num_val=num_val)
+            APP.processEvents()
+        finally:
+            mod._signal_launcher.update_attribute_by_name.disconnect(
+                check_fpga_value_equals_signal_value
+            )
         # check that enough results have been received
         assert len(attr_names) <= len(self.results), (
             f"{len(attr_names):d} attr_names > {len(self.results):d} results"

@@ -1,81 +1,124 @@
 Lockbox
 *********
 
-Lockbox is the base class for all customizations of lockbox behavior.
-Any customized lockbox is implemented by defining a class that inherits
-from Lockbox. This allows to add custom functionality to preexisting
-lockbox types and furthermore to easily overwrite the default functions
-of the lockbox API with custom behaviour.
+The lockbox sweeps, calibrates and locks a system: a Fabry-Perot cavity, an
+interferometer, a laser frequency... Its use is described in
+:ref:`lockbox-widget-label` and in :doc:`../../api`. This page explains its
+structure and how to write the model of a new system.
 
-The general way to implement a custom lockbox class is to copy the file
-"pyrpl/software\_modules/lockbox/models/custom\_lockbox\_example.py"
-into the folder
-"`:math:`PYRPL_USER_DIR` <https://github.com/pyrpl-fpga/pyrpl/wiki/Installation:-Directory-for-user-data-%22PYRPL_USER_DIR%22>`__/lockbox"
-and to start modifying it. PyRPL will automatically search this
-directory for classes that have Lockbox as one base class and allow to
-select these by setting the corresponding class name in the property
-'classname' of a Lockbox instance.
 
-Each time the Lockbox type is changed in this way, (can happen through
-the API, the GUI or the configfile, i.e.
-``pyrpl.lockbox.classname = 'FabryPerot'``), a new Lockbox object is
-created from the corresponding derived class of Lockbox. This ensures
-that the Lockbox and all its signals are properly initialized.
+Structure
+=========
 
-To keep the API user-friendly, two things should be done - since Lockbox
-inherits from SoftwareModule, we must keep the namespace in this object
-minimum. That means, we should make a maximum of properties and methods
-hidden with the underscore-trick.
+A lockbox is an instance of a subclass of ``Lockbox``, the *model* of the
+system, selected with ``p.lockbox.classname``. It contains:
 
--  the derived Lockbox object should define a shortcut class object 'sc'
-   that contains the most often used functions.
+* ``inputs``: the signals measured on the system, instances of
+  ``InputSignal``. Each input selects a DSP signal (``input_signal``) and gives
+  the signal it expects as a function of the variable of the model (e.g. the
+  detuning of a cavity) with ``expected_signal(variable)`` and
+  ``expected_slope(variable)``. ``calibrate()`` measures the minimum, maximum,
+  mean and rms of the signal over a sweep (``calibration_data``), on which
+  ``expected_signal`` relies. ``is_locked()`` compares the signal with the
+  values expected within ``is_locked_threshold`` of the setpoint.
+* ``outputs``: the actuators, instances of ``OutputSignal``. Each output drives
+  an analog output or a PWM pin through a PID module. Its ``dc_gain`` (in
+  units of the variable per volt) and its transfer function give the PID gains
+  that make the requested unity-gain frequency. It also sweeps the system
+  (``sweep_amplitude``, ``sweep_frequency``...).
+* ``sequence``: the stages of the lock. Each stage selects an input, a
+  setpoint in units of the variable and a ``gain_factor``, and for each output
+  whether to lock it (``lock_on``) and the offset to apply. ``lock()`` runs the
+  stages in order, each for its ``duration``; the last stage stays active.
+  Changes of the last stage apply immediately while locked.
+* ``gain_optimizer``: while locked, adjusts the ``gain_factor`` of the last
+  stage to minimize the rms of its input.
 
-The default properties of Lockbox are
+The class of each input and output can be changed at runtime:
+``input_classes`` and ``output_classes`` map each signal name to a class
+name, or to ``"off"`` to remove the signal. They are saved in the
+configuration file.
 
--  inputs: list or dict of inputs ---> a list is preferable if we want
-   the input name to be changeable, otherwise the "name" property
-   becomes redundant with the dict key. But maybe we actually want the
-   signal names to be defined in the Lockbox class itself?
 
--  outputs: list or dict of outputs ---> same choice to make
+Hardware resources
+==================
 
--  function lock(setpoint, factor=1) ---> Needs to be well documented:
-   for instance, I guess setpoint only applies to last stage and factor
-   to all stages ? ---> Also, regarding the discussion about the return
-   value of the function, I think you are right that a promise is
-   exactly what we need. It can be a 5 line class with a blocking get()
-   method and a non-blocking ready() method. We should use the same
-   class for the method run.single() of acquisition instruments.
+* An output reserves its PID module only when it is first used: by a sweep, a
+  lock or an offset. Until then its ``signal()`` is ``"off"``, so that
+  listing the DSP inputs, loading a configuration or unlocking reserves no
+  module.
+* An ``InputIq`` (e.g. a PDH error signal) reserves its IQ module the same way.
+  Its settings are kept until then, and its setup resets the VCO, 2f and
+  trigger registers of the IQ module.
+* The modules that select a lockbox signal by name (e.g.
+  ``pid1.input = "lockbox.outputs.piezo"``) follow it when its PID or IQ
+  module is reserved.
+* ``_disconnect()`` stops a signal from driving the analog outputs. It is
+  called when the signal is removed and when the model changes, but not when
+  PyRPL closes: a running lock survives the end of a session.
 
--  function unlock()
 
--  function sweep()
+Changing the model
+==================
 
--  function calibrate() --> I guess this is a blocking function ?
+Setting ``classname`` replaces the lockbox object by an instance of the new
+class. Before, the old lockbox stops its lock, its loops and its gain
+optimizer, disconnects its signals and sets to ``"off"`` the DSP inputs that
+select them. Its settings are archived in the configuration file, under
+``saved_classes``, per class name. The settings archived for the new class,
+if any, are restored, so that coming back to a model restores its settings.
 
--  property islocked
 
--  property state
+Sign convention
+===============
 
----> Sequence (Stages) are missing in this list. I would advocate for
-keeping a "sequence" container for stages since it can be desirable to
-only manipulate the state of this submodule (especially with the new
-YmlEditor, editing the sequence alone becomes a very natural thing to
-do). I agree that the current implementation where all the sequence
-management functions are actually delegated to Lockbox is garbage.
+The Red Pitaya PID computes ``error = input - setpoint``, which the lockbox
+does not compensate, to keep the existing configurations working. If the
+``dc_gain`` of the outputs and the input calibration describe the system with
+the correct signs, a stage needs a negative ``gain_factor`` to give negative
+feedback.
 
----> Now that we are at the point where one only needs to derive Lockbox
-(which I believe makes sense), we could also simplify our lives by
-making both the list of inputs and outputs fixe sized: they would both
-be specified by a list-of-class in the LockboxClass definition. If the
-names are also static, then it would probably be a list of tuples (name,
-SignalClass) or an OrderedDict(name, SignalClass). I guess adding a
-physical output is rare enough that it justifies writing a new class?
 
-PS: regarding the specification of the pairs (name, signal) in the
-Lockbox class. I just realized that if we want the lists to be
-fixe-sized, the cleanest solution is to use a descriptor per input (same
-for outputs). This is exactly what they are made for...
+Writing a model
+===============
 
-@Samuel: What is the advantage of your solution to saving inputs and
-outputs as (Ordered)Dicts?
+A model derives from ``Lockbox``. It defines its default inputs and outputs,
+the name of its variable and its own attributes; each input class defines the
+signal it expects. For example:
+
+.. code:: python
+
+    from pyrpl.attributes import FloatProperty
+    from pyrpl.software_modules.lockbox import (
+        InputSignal, Lockbox, LockboxModuleDictProperty, OutputSignal)
+
+    class QuadraticInput(InputSignal):
+        """A signal proportional to the square of the variable."""
+
+        def expected_signal(self, variable):
+            return self.calibration_data.min + self.lockbox.coefficient * variable**2
+
+        # optional: otherwise, the slope is computed numerically
+        def expected_slope(self, variable):
+            return 2.0 * self.lockbox.coefficient * variable
+
+    class QuadraticLockbox(Lockbox):
+        inputs = LockboxModuleDictProperty(error=QuadraticInput)
+        outputs = LockboxModuleDictProperty(actuator=OutputSignal)
+        variable = "displacement"
+
+        coefficient = FloatProperty(default=1.0, min=1e-5, max=1e5)
+        _setup_attributes = ["coefficient"]  # saved in the configuration file
+        _gui_attributes = ["coefficient"]  # shown in the GUI
+
+At startup, PyRPL imports the Python files of the folder ``lockbox`` of the
+user directory (``PYRPL_USER_DIR``), so that their models can be selected by
+their class name. The file
+``pyrpl/software_modules/lockbox/models/custom_lockbox_example.py`` is a
+commented example with custom calibrations, units and loops. The models
+shipped with PyRPL (``FabryPerot``, ``HighFinesseFabryPerot``,
+``Interferometer``, ``PdhInterferometer``, ``Linear``, ``Pll``) are in the same
+folder.
+
+The lockbox is tested on a Fabry-Perot cavity simulated with the IQ modules of
+the ``cordic_vco`` FPGA profile, see :doc:`../unittests`.

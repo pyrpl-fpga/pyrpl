@@ -1,141 +1,163 @@
-import numpy as np
-from qtpy import QtCore
+"""Gain optimizer of the lockbox (``lockbox.gain_optimizer``).
 
-from ...async_utils import sleep_async
+While the lockbox is locked in the final stage of its sequence, the optimizer
+alternately multiplies the gain factor of that stage by 1 + amplitude and
+1 - amplitude, one value per cycle, and measures the rms of the error signal
+(the input of the final stage) produced by each value. The rms difference
+between consecutive cycles, divided by the difference of the logarithms of
+the gain factors applied, is the slope of the rms with respect to log|gain|.
+An integrator moves the gain factor against this slope, towards the minimum
+of the rms.
+
+The update is multiplicative, so that the sign of the gain factor is kept
+(stages often have negative gain factors, see Stage.gain_factor). Each step is
+limited to half the modulation amplitude, so that the two gains of a slope
+measurement always differ, and a single noisy measurement cannot move the gain
+far.
+"""
+
+import logging
+
+import numpy as np
+
+from ...async_utils import ensure_future, sleep_async
 from ...attributes import BoolProperty, FloatProperty
+from ...pyrpl_utils import time
 from ...software_modules.lockbox import LockboxModule, LockboxPlotLoop
 
 
 class GainOptimizerLoop(LockboxPlotLoop):
-    amplitude = FloatProperty(
-        default=0.1,
-        doc="Amplitude of gain modulation for the estimation of the dependency of lock rms",
-    )
-
-    unity_gain_frequency = FloatProperty(
-        default=0.01, doc="Unity gain frequency for the gain integrator."
-    )
-
-    current_gain_factor = FloatProperty(
-        default=1.0, doc="Current gain factor of the gain correction mechanism."
-    )
-
-    measurement_time = FloatProperty(
-        default=0.05, doc="Current gain factor of the gain correction mechanism."
-    )
-
-    # phase = PhaseProperty(default=0, doc="current phase of the gain modulation")
-    @property
-    def phase(self):
-        return (self.n % 2) * np.pi
-
-    @phase.setter
-    def phase(self, v):
-        pass
-
-    _phase_step = np.pi
-    max_length = 10
+    """One cycle per interval: cycle n applies the gain factor
+    center * (1 + amplitude * (-1)**n) and measures the rms produced by the
+    gain factor of cycle n - 1."""
 
     @property
-    def rms(self):
-        input = self.lockbox.inputs[self.lockbox.final_stage.input]
-        input.stats(self.parent.measurement_time)
-        return input.relative_rms
+    def optimizer(self):
+        return self.parent
 
     @property
-    def pdh(self):
-        return self._lastrms[-1] * np.cos(self.phase - self._phase_step) + self.rms * np.cos(
-            self.phase
-        )
+    def stage(self):
+        return self.lockbox.sequence[-1]
+
+    def relative_rms(self):
+        """rms of the error signal of the final stage, relative to its calibration."""
+        signal = self.lockbox.inputs[self.stage.input]
+        signal.stats(t=self.optimizer.measurement_time)
+        return signal.relative_rms
 
     def setup_loop(self):
-        """put your initialization routine here"""
-        if not self.lockbox.is_locked_and_final(loglevel=0):
-            self._clear()
-        self._lastrms = [self.rms]
-        self._lastpdh = [0]
-        self._lasttime = [self.time]
-        self.phase = 0
-        self.current_gain_factor = self.lockbox.final_stage.gain_factor
+        self.center_gain_factor = self.stage.gain_factor
+        self.slope = None
+        self._last_rms = None
+        self._last_time = self.time
+        # log|gain factor| applied in the last two cycles (oldest first)
+        self._applied = [np.log(abs(self.center_gain_factor))]
 
-    def loop(self, a):
-        if not self.lockbox.is_locked_and_final(loglevel=0):
-            setattr(self.parent, self.name, None)
-            self._clear()
-        # get the rms of the current error signal and store it
-        rms, pdh, time = self.rms, self.pdh, self.time
-        dt = time - self._lasttime[-1]
-        self._lastrms.append(rms)
-        self._lastpdh.append(pdh)
-        self._lasttime.append(time)
-        while len(self._lastrms) > self.max_length:
-            self._lastrms.pop(0)
-            self._lastpdh.pop(0)
-            self._lasttime.pop(0)
-        # compute integral
-        self.current_gain_factor += pdh * self.parent.unity_gain_frequency * dt * 2.0 * np.pi
-        self.phase = self.phase + self._phase_step
-        self.lockbox.final_stage.gain_factor = self.current_gain_factor * (
-            1.0 + self.parent.amplitude * np.cos(self.phase)
-        )
-        self.plotappend(
-            b=rms,
-            g=pdh,
-            r=self.current_gain_factor,
-            y=self.lockbox.final_stage.gain_factor,
-        )
+    def loop(self):
+        if not self.lockbox.is_locked_and_final(loglevel=logging.DEBUG):
+            self.optimizer._logger.warning("Lock lost: the gain optimization is stopped.")
+            self.optimizer.stop()
+            return
+        amplitude = self.optimizer.amplitude
+        # rms produced by the gain factor applied in the previous cycle
+        rms, now = self.relative_rms(), self.time
+        if self._last_rms is not None and len(self._applied) == 2:
+            self.slope = (rms - self._last_rms) / (self._applied[1] - self._applied[0])
+            step = (
+                -2.0
+                * np.pi
+                * self.optimizer.unity_gain_frequency
+                * (now - self._last_time)
+                * self.slope
+            )
+            self.center_gain_factor *= np.exp(np.clip(step, -amplitude / 2, amplitude / 2))
+        self._last_rms, self._last_time = rms, now
+        sign = 1.0 if self.n % 2 == 0 else -1.0
+        self.stage.gain_factor = self.center_gain_factor * (1.0 + amplitude * sign)
+        self._applied = [self._applied[-1], np.log(abs(self.stage.gain_factor))]
+        self.plotappend(b=rms, g=self.slope, r=self.center_gain_factor, y=self.stage.gain_factor)
 
     def teardown_loop(self):
-        """put your destruction routine here"""
-        self.lockbox.final_stage.gain_factor = self.current_gain_factor
+        """Leave the final stage at the optimized gain factor."""
+        if self.lockbox.sequence:
+            self.stage.gain_factor = self.center_gain_factor
 
 
 class GainOptimizer(LockboxModule):
-    """a module that is used to optimize the lockbox gain by setting the gain_factor of the lockbox
-    to the integral of an error signal derived from the slope of the error signal rms value vs
-    gain_factor"""
+    """Optimizes the gain factor of the final stage of the lockbox while it is
+    locked, by minimizing the rms of the error signal (see the module
+    docstring)."""
 
     _setup_attributes = [
         "interval",
         "amplitude",
         "unity_gain_frequency",
-        "plot",
         "measurement_time",
+        "plot",
     ]
     _gui_attributes = _setup_attributes + ["start", "stop"]
 
-    interval = FloatProperty(default=1.0, min=0)
-    amplitude = FloatProperty(default=0.05, min=0)
-    unity_gain_frequency = FloatProperty(default=0.1)
-    plot = BoolProperty(default=True)
-    measurement_time = FloatProperty(
-        default=0.05, doc="Current gain factor of the gain correction mechanism."
+    interval = FloatProperty(default=1.0, min=0.01, doc="Duration of one cycle [s].")
+    amplitude = FloatProperty(
+        default=0.05, min=0.001, max=0.5, doc="Relative modulation of the gain factor."
     )
+    unity_gain_frequency = FloatProperty(
+        default=0.1, min=0, doc="Unity-gain frequency of the gain integrator [Hz]."
+    )
+    measurement_time = FloatProperty(
+        default=0.05, min=0.001, doc="Averaging time of each rms measurement [s]."
+    )
+    plot = BoolProperty(default=False, doc="Plot the rms and the gain factor in a window.")
+
+    _loop = None
+
+    @property
+    def running(self):
+        return self._loop is not None
+
+    @property
+    def loop(self):
+        """The running GainOptimizerLoop, or None."""
+        return self._loop
 
     def start(self):
+        """Start the optimization. Returns False if the lockbox is not locked in
+        the final stage of its sequence."""
         self.stop()
-        if self.lockbox.is_locked_and_final(loglevel=0):
-            self.loop = GainOptimizerLoop(
-                parent=self,
-                name="gainoptimizerloop",
-                interval=self.interval,
-                unity_gain_frequency=self.unity_gain_frequency,
-                amplitude=self.amplitude,
-                plot=self.plot,
-            )
-        else:
-            self._logger.error('The lockbox must be "locked" in order to start gain optimization.')
-
-    def _start_when_locked(self):
-        for _i in range(100):  # 100s timeout
-            sleep_async(1.0)
-            if self.lockbox.is_locked_and_final(loglevel=0):
-                return self.start()
-
-    def start_delayed(self):
-        QtCore.QTimer.singleShot(100, self._start_when_locked)
+        if not self.lockbox.is_locked_and_final(loglevel=logging.DEBUG):
+            self._logger.error("The lockbox must be locked to start the gain optimization.")
+            return False
+        self._loop = GainOptimizerLoop(
+            parent=self,
+            name="gainoptimizerloop",
+            interval=self.interval,
+            plot=self.plot,
+        )
+        return True
 
     def stop(self):
-        if hasattr(self, "loop") and self.loop is not None:
-            self.loop._clear()
-            self.loop = None
+        """Stop the optimization, leaving the optimized gain factor."""
+        loop, self._loop = self._loop, None
+        if loop is not None:
+            loop._clear()
+
+    async def _start_when_locked_async(self, timeout):
+        deadline = time() + timeout
+        while time() < deadline:
+            if self.lockbox.is_locked_and_final(loglevel=logging.DEBUG):
+                return self.start()
+            await sleep_async(1.0)
+        self._logger.warning(
+            "The lockbox did not lock within %.0f s: no gain optimization.", timeout
+        )
+        return False
+
+    def start_when_locked(self, timeout=100.0):
+        """Start the optimization as soon as the lockbox is locked (returns a future)."""
+        return ensure_future(self._start_when_locked_async(timeout))
+
+    start_delayed = start_when_locked  # former name
+
+    def _clear(self):
+        self.stop()
+        super()._clear()

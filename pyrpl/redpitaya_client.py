@@ -99,7 +99,7 @@ class MonitorClient:
     def close(self):
         with self._socket_lock:
             try:
-                self.socket.send(b"c" + bytes(bytearray([0, 0, 0, 0, 0, 0, 0])))
+                self.socket.sendall(b"c" + bytes(bytearray([0, 0, 0, 0, 0, 0, 0])))
                 self.socket.close()
             except OSError:
                 return
@@ -140,10 +140,8 @@ class MonitorClient:
                 ]
             )
         )
-        self.socket.send(header)
-        data = self.socket.recv(length * 4 + 8)
-        while len(data) < length * 4 + 8:
-            data += self.socket.recv(length * 4 - len(data) + 8)
+        self.socket.sendall(header)
+        data = self._recv_exactly(length * 4 + 8)
         if data[:8] == header:  # check for in-sync transmission
             return np.frombuffer(data[8:], dtype=np.uint32)
         else:  # error handling
@@ -167,14 +165,25 @@ class MonitorClient:
                 ]
             )
         )
-        # send header+body
-        self.socket.send(header + np.array(values, dtype=np.uint32).tobytes())
-        if self.socket.recv(8) == header:  # check for in-sync transmission
+        # send header+body. send() may send only part of the data (a write of
+        # the ASG table is 64 kB), sendall() sends everything (issue #343)
+        self.socket.sendall(header + np.array(values, dtype=np.uint32).tobytes())
+        if self._recv_exactly(8) == header:  # check for in-sync transmission
             return True  # indicate successful write
         else:  # error handling
             self.logger.error("Error: wrong control sequence from server")
             self.emptybuffer()
             return None
+
+    def _recv_exactly(self, length):
+        """Receives exactly length bytes: recv() may return fewer."""
+        data = bytearray()
+        while len(data) < length:
+            chunk = self.socket.recv(length - len(data))
+            if not chunk:  # instead of looping forever on a closed connection
+                raise ConnectionError("The monitor server closed the connection.")
+            data += chunk
+        return bytes(data)
 
     def emptybuffer(self):
         for _i in range(100):

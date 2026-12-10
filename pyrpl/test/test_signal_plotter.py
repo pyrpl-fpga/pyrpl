@@ -3,6 +3,7 @@
 import logging
 
 import numpy as np
+import pytest
 
 from ..async_utils import sleep
 from ..curvedb import CurveDB
@@ -10,6 +11,9 @@ from ..software_modules.signal_plotter import SignalPlotter, _SimulatedSource
 from .test_base import TestPyrpl
 
 logger = logging.getLogger(name=__name__)
+
+# the simulated data source needs no board
+pytestmark = pytest.mark.simulation
 
 
 class FailingSource(_SimulatedSource):

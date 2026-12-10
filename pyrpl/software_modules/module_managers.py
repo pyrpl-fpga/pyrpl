@@ -135,7 +135,8 @@ class ModuleManager(Module):
                 if module.owner is None:
                     module.owner = owner  # this changes the module's visibility
                     return module
-        raise InsufficientResourceError("No more " + self.name + " left.")
+        owners = ", ".join(f"{module.name}: {module.owner}" for module in self.all_modules)
+        raise InsufficientResourceError(f"No more {self.name} left (owners: {owners}).")
 
     def free(self, module):
         if module.owner is not None:
@@ -184,7 +185,12 @@ class Pids(ModuleManager):
 
 class Iqs(ModuleManager):
     _widget_class = IqManagerWidget
-    # _reserved_modules = [2] # iq2 is reserved for spectrum_analyzer
+    # pop() starts from the end, so the network analyzer, which keeps its IQ
+    # module from startup, gets iq2: on the CORDIC profiles, iq0 and iq1 carry
+    # the CORDIC and stay free. iq2 is also the only IQ module with a second
+    # quadrature output (iq2_2) and a 4th-order quadrature filter, which the
+    # IQ mode of the spectrum analyzer needs: the spectrum analyzer borrows it
+    # while the network analyzer is stopped (see SpectrumAnalyzer._reserve_iq).
 
 
 class Scopes(ModuleManager):
