@@ -17,6 +17,10 @@ output selected in :code:`output_direct`.
   frequency is recorded as a function of time.
 * :attr:`~pyrpl.software_modules.network_analyzer.NetworkAnalyzer.points`
   defines the number of frequency points in the recorded transfer function.
+  It is limited so that the frequency step stays at least the resolution of
+  the frequency register (125 MHz / 2**32, about 0.029 Hz). When this limit
+  is below 100 000 points, the label shows it, e.g. "points (max 688)" for a
+  20 Hz span.
 * :attr:`~pyrpl.software_modules.network_analyzer.NetworkAnalyzer.rbw` is
   the cutoff frequency of the low-pass filter after demodulation. Furthermore,
   the time :math:`\tau` spent to record each point is
@@ -44,6 +48,7 @@ import numpy as np
 import pyqtgraph as pg
 from qtpy import QtCore, QtWidgets
 
+from ..spinbox import NumberSpinBox
 from .acquisition_module_widget import AcquisitionModuleWidget
 
 
@@ -55,6 +60,10 @@ class NaWidget(AcquisitionModuleWidget):
     starting_update_rate = 0.2  # this would be a good idea to change this number dynamically when
     # the curve becomes more and more expensive to display.
     CHUNK_SIZE = 500
+    # the label of points shows the maximum number of points (set by the
+    # frequency resolution) when it is below this value: larger limits are
+    # never reached in practice
+    SHOW_POINTS_LIMIT_BELOW = 100_000
 
     def init_gui(self):
         """
@@ -153,6 +162,29 @@ class NaWidget(AcquisitionModuleWidget):
         # self.button_layout.setStretchFactor(self.button_stop, 1)
         # self.button_layout.setStretchFactor(self.button_save, 1)
         self.x_log_toggled()  # Set the axis in logscale if it has to be
+        self.update_points_maximum()
+
+    def update_points_maximum(self):
+        """
+        Limits the points spinbox to module.max_points, so that the frequency
+        step cannot be finer than the resolution of the frequency register,
+        and shows the limit next to the label.
+        """
+        widget = self.attribute_widgets["points"]
+        max_points = self.module.max_points
+        # NumberSpinBox.setMaximum, because IntSpinBox.setMaximum also resizes
+        # the box to the number of digits of the maximum
+        NumberSpinBox.setMaximum(widget.widget, max_points)
+        if hasattr(widget, "label"):
+            show = max_points < self.SHOW_POINTS_LIMIT_BELOW
+            widget.label.setText(f"points (max {max_points})" if show else "points")
+        tooltip = self.module.__class__.points.__doc__
+        if not self.module.is_zero_span():
+            tooltip += (
+                f"\nWith this span, at most {max_points} points: the frequency "
+                f"step must stay above {self.module.frequency_resolution:.4f} Hz."
+            )
+        widget.setToolTip(tooltip)
 
     def autoscale(self):
         """
@@ -277,6 +309,8 @@ class NaWidget(AcquisitionModuleWidget):
             self.update_running_buttons()
         if name == "display_unit":
             self.display_unit_changed()
+        if name in ("start_freq", "stop_freq", "logscale"):
+            self.update_points_maximum()
 
     def update_chunk(self, chunk_index):
         """
