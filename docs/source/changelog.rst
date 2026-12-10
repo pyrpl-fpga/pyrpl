@@ -122,9 +122,10 @@ Tests
 
 Documentation
 
-- the documentation workflow uploads the HTML documentation to Read the Docs
-  (direct upload): ``latest`` from the main branch, ``stable`` and the
-  version of each published release
+- the documentation workflow has a job that uploads the HTML documentation to
+  Read the Docs (direct upload): ``latest`` from the main branch, ``stable``
+  and the version of each published release; it is commented out until Read
+  the Docs enables direct upload for the project
 
 Version 0.9.9.2 (November 6, 2026)
 ==================================
