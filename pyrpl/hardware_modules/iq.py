@@ -153,6 +153,26 @@ with the network analyzer:
    the module to be measured to the network analyzer's iq.
 
 
+External oscillator synchronization
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+The IQ local oscillator normally starts immediately and remains compatible
+with :meth:`synchronize_iqs`. To start IQ oscillators on several boards from
+the same signal, select ``trigger_source='external'`` and an expansion pin
+from ``P0`` through ``P7`` or ``N0`` through ``N7``. The oscillator waits at
+its configured start phase until the selected input has a rising edge, then
+runs continuously. Calling :meth:`arm_trigger` makes it wait for another
+rising edge. The selected Housekeeping expansion pin must be configured as an
+input (its reset default).
+
+The expansion signal is passed through a two-register synchronizer. This
+protects the IQ logic from metastability, although capture of a truly
+asynchronous edge can differ by one clock cycle. For deterministic
+synchronization between boards, distribute the same clock and ensure the
+trigger edge has adequate setup and hold margin on every board. See
+:doc:`/user_guide/board_synchronization` for the wiring and an example.
+
+
 Frequency comparator module
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -210,6 +230,7 @@ from ..attributes import (
 )
 from ..pyrpl_utils import sorted_dict
 from ..widgets.module_widgets import IqWidget
+from .dsp import InputSelectRegister
 from .filter import FilterModule
 
 
@@ -257,6 +278,8 @@ class Iq(FilterModule):
         "input",
         "acbandwidth",
         "frequency",
+        "trigger_source",
+        "trigger_pin",
         "bandwidth",
         "quadrature_factor",
         "output_signal",
@@ -271,7 +294,12 @@ class Iq(FilterModule):
     _gui_attributes = _setup_attributes  # + ["synchronize_iqs"]
     # function calls auto-gui only works in develop-0.9.3 branch
 
-    _delay = 5  # bare delay of IQ module with no filters set (cycles)
+    # Two pipeline cycles were added before the IQ gain/saturation datapaths:
+    # one at the modulator inputs and one at the full-width product outputs.
+    _delay = 7  # bare delay of IQ module with no filters set (cycles)
+    _quadrature_delay = 4
+    _vco_delay = 3
+    _cordic_delay = 14  # input -> filtered I/Q (4) -> CORDIC phase (10)
 
     _output_signals = sorted_dict(quadrature=0, output_direct=1, pfd=2, off=3, quadrature_hf=4)
 
@@ -376,6 +404,23 @@ class Iq(FilterModule):
         norm=_SIGNALBITS,
         doc="value of the pfd integral [volts]",
     )
+    cordic_phase = FloatRegister(
+        0x150,
+        bits=_SIGNALBITS,
+        norm=2**12,
+        doc="unwrapped CORDIC phase [turns] (IQ0/IQ1 in CORDIC profiles)",
+    )
+    cordic_abi_version = IntRegister(0x244)
+
+    @property
+    def cordic_phase_radians(self):
+        """Return the integrated CORDIC phase in radians."""
+        return self.cordic_phase * 2 * np.pi
+
+    @property
+    def cordic_phase_degrees(self):
+        """Return the integrated CORDIC phase in degrees."""
+        return self.cordic_phase * 360.0
 
     # for the phase to have the right sign, it must be inverted
     phase = PhaseRegister(
@@ -387,6 +432,58 @@ class Iq(FilterModule):
     )
 
     frequency = FrequencyRegister(0x108, bits=_PHASEBITS, doc="frequency of iq demodulation [Hz]")
+
+    vco_input = InputSelectRegister(
+        0x14,
+        doc="DSP signal controlling the IQ oscillator frequency in VCO mode",
+    )
+    vco_range = FloatRegister(
+        0x128,
+        bits=_PHASEBITS,
+        norm=2**_PHASEBITS / 125e6,
+        doc=(
+            "Frequency deviation in Hz produced by a +1 V VCO input. "
+            "Negative values invert the VCO tuning direction."
+        ),
+    )
+    vco_on = BoolRegister(
+        0x12C,
+        0,
+        default=False,
+        doc="Enable frequency control from vco_input",
+    )
+    _VCO_BITS = IntRegister(0x23C)
+    vco_abi_version = IntRegister(0x240)
+
+    _trigger_sources = sorted_dict(immediately=0, external=1)
+    trigger_sources = _trigger_sources.keys()
+    trigger_source = SelectRegister(
+        0x154,
+        options=_trigger_sources,
+        default="immediately",
+        doc=("Start the local oscillator immediately, or arm it for a rising edge on trigger_pin."),
+    )
+
+    _trigger_pins = sorted_dict(
+        **{
+            **{f"P{index}": index for index in range(8)},
+            **{f"N{index}": index + 8 for index in range(8)},
+        }
+    )
+    trigger_pins = _trigger_pins.keys()
+    trigger_pin = SelectRegister(
+        0x158,
+        options=_trigger_pins,
+        default="P0",
+        doc=(
+            "Expansion connector input used by the external IQ trigger. "
+            "Configure the corresponding HK expansion pin as an input."
+        ),
+    )
+
+    def arm_trigger(self):
+        """Rearm this IQ when it uses an external trigger source."""
+        self.trigger_source = self.trigger_source
 
     _g1 = GainRegister(0x110, bits=_GAINBITS, norm=2**_SHIFTBITS, doc="gain1 of iq module [volts]")
 
@@ -599,8 +696,15 @@ class Iq(FilterModule):
         tf: np.array(..., dtype=complex)
             The complex open loop transfer function of the module.
         """
-        quadrature_delay = 2  # the delay experienced by the signal when it
-        # is represented as a quadrature (=lower frequency, less phaseshift)
+        # Two original cycles plus the two pipeline registers added between
+        # demodulation and remodulation are experienced by the baseband
+        # quadratures.  They therefore delay the envelope (f - f_center), not
+        # the carrier itself.  Keeping these cycles in ``module_delay`` would
+        # incorrectly predict an extra 57.6 degrees at a 10 MHz center
+        # frequency.
+        quadrature_delay = self._quadrature_delay
+        # Delay experienced while the signal is represented as a quadrature
+        # (= lower frequency, hence less phase shift).
         # the remaining delay of the module
         module_delay = self._delay - quadrature_delay
         frequencies = np.array(frequencies, dtype=complex)
@@ -613,7 +717,8 @@ class Iq(FilterModule):
                 tf *= 1.0 / (1.0 + 1j * (frequencies - self.frequency) / f)
                 quadrature_delay += 2
             elif f < 0:  # highpass
-                tf *= 1.0 / (1.0 + 1j * f / (frequencies - self.frequency))
+                displaced_frequencies = frequencies - self.frequency
+                tf *= displaced_frequencies / (displaced_frequencies + 1j * f)
                 quadrature_delay += 1  # one cycle extra delay per highpass
         # compute phase shift due to quadrature propagation delay
         quadrature_delay *= 8e-9 / self._frequency_correction
@@ -624,7 +729,9 @@ class Iq(FilterModule):
             tf /= 1.0 + 1j * frequencies / f
             module_delay += 2  # two cycles extra delay per lowpass
         elif f < 0:  # highpass
-            tf /= 1.0 + 1j * f / frequencies
+            # This equivalent form has the correct zero at DC without a
+            # division-by-zero warning or a NaN at exactly zero frequency.
+            tf *= frequencies / (frequencies + 1j * f)
             module_delay += 1  # one cycle extra delay per highpass
         # compute delay
         delay = module_delay * 8e-9 / self._frequency_correction + extradelay

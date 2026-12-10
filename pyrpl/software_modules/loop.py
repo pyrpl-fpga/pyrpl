@@ -2,6 +2,8 @@
 Defines a number of Loop modules to be used to perform periodically a task
 """
 
+import contextlib
+
 import numpy as np
 import pyqtgraph as pg
 from qtpy import QtCore
@@ -11,8 +13,6 @@ from ..pyrpl_utils import time
 
 
 class Loop(Module):
-    timer = QtCore.QTimer()
-
     def __init__(
         self,
         parent,
@@ -37,7 +37,11 @@ class Loop(Module):
         if teardown_function is not None:
             self.teardown_loop = teardown_function
         self._ended = False  # becomes True when loop is ended
-        # self.timer = MainThreadTimer(interval=0)
+        # One timer per loop (it used to be a class attribute shared by all
+        # loops, which then ran at the pace of the last one and could not be
+        # stopped independently). main_loop starts it again after each cycle.
+        self.timer = QtCore.QTimer()
+        self.timer.setSingleShot(True)
         # interval in seconds
         self.interval = interval
 
@@ -73,6 +77,8 @@ class Loop(Module):
     def _clear(self):
         self._ended = True
         self.timer.stop()
+        with contextlib.suppress(TypeError, RuntimeError):  # not connected
+            self.timer.timeout.disconnect(self.main_loop)
         try:
             self.teardown_loop()
         except TypeError:

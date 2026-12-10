@@ -16,8 +16,9 @@ Installing the Python package with uv (recommended)
 =====================================================
 
 `uv <https://docs.astral.sh/uv/>`__ can install Python, create an isolated
-environment, and install PyRPL. PyRPL supports Python 3.8 through 3.13;
-Python 3.12 is a conservative choice with broad Qt support::
+environment, and install PyRPL. PyRPL supports Python 3.9 through 3.15
+(Python 3.9 still works but is no longer tested by the continuous
+integration); Python 3.12 is a conservative choice with broad Qt support::
 
     uv python install 3.12
     uv venv --python 3.12

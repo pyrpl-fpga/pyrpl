@@ -32,6 +32,8 @@ DSP_INPUTS = OrderedDict(
         ("asg1", 9),
         ("trig", 3),
         ("iir", 4),
+        ("cordic", 4),
+        ("arithmetic", 4),
         # ('scope0', 8), #same as asg0 by design
         # ('scope1', 9), #same as asg1 by design
         ("off", 15),
@@ -50,6 +52,12 @@ def all_inputs_keys(instance):
         except (AttributeError, ExpectedPyrplError):
             pass
         else:
+            try:
+                available = pyrpl.rp.fpga_profile.hardware["dsp_inputs"]
+            except (AttributeError, KeyError, ExpectedPyrplError):
+                pass
+            else:
+                signals = [signal for signal in signals if signal in available]
             if hasattr(pyrpl, "software_modules"):
                 for module in pyrpl.software_modules:
                     try:
@@ -236,7 +244,7 @@ class DspModule(HardwareModule, SignalModule):
     @property
     def output_directs(self):
         self._logger.warning(
-            "Deprecation warning: DspModule.output_directs"
+            "Deprecation warning: DspModule.output_directs "
             "will soon be removed. Use "
             "DspModule.output_direct_options instead!"
         )

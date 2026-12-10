@@ -23,7 +23,9 @@ from .lockbox import (
 )
 from .loop import Loop, PlotLoop, PlotWindow
 from .module_managers import (
+    Arithmetics,
     Asgs,
+    Cordics,
     Hks,
     Iirs,
     Iqs,
@@ -35,6 +37,7 @@ from .module_managers import (
 )
 from .network_analyzer import NetworkAnalyzer
 from .pyrpl_config import PyrplConfig
+from .signal_plotter import SignalPlotter
 from .software_pid import RunningProperty, SoftwarePidController, SoftwarePidLoop
 from .spectrum_analyzer import SpectrumAnalyzer
 
@@ -59,6 +62,8 @@ def get_module(name):
 __all__ = [
     "Module",
     "Asgs",
+    "Arithmetics",
+    "Cordics",
     "Iqs",
     "Pids",
     "Scopes",
@@ -72,6 +77,7 @@ __all__ = [
     "SpectrumAnalyzer",
     "PyrplConfig",
     "CurveViewer",
+    "SignalPlotter",
     "ModuleNotFound",
     "get_module",
     "LockboxModule",

@@ -99,7 +99,7 @@ class MonitorClient:
     def close(self):
         with self._socket_lock:
             try:
-                self.socket.send(b"c" + bytes(bytearray([0, 0, 0, 0, 0, 0, 0])))
+                self.socket.sendall(b"c" + bytes(bytearray([0, 0, 0, 0, 0, 0, 0])))
                 self.socket.close()
             except OSError:
                 return
@@ -140,10 +140,8 @@ class MonitorClient:
                 ]
             )
         )
-        self.socket.send(header)
-        data = self.socket.recv(length * 4 + 8)
-        while len(data) < length * 4 + 8:
-            data += self.socket.recv(length * 4 - len(data) + 8)
+        self.socket.sendall(header)
+        data = self._recv_exactly(length * 4 + 8)
         if data[:8] == header:  # check for in-sync transmission
             return np.frombuffer(data[8:], dtype=np.uint32)
         else:  # error handling
@@ -167,14 +165,25 @@ class MonitorClient:
                 ]
             )
         )
-        # send header+body
-        self.socket.send(header + np.array(values, dtype=np.uint32).tobytes())
-        if self.socket.recv(8) == header:  # check for in-sync transmission
+        # send header+body. send() may send only part of the data (a write of
+        # the ASG table is 64 kB), sendall() sends everything (issue #343)
+        self.socket.sendall(header + np.array(values, dtype=np.uint32).tobytes())
+        if self._recv_exactly(8) == header:  # check for in-sync transmission
             return True  # indicate successful write
         else:  # error handling
             self.logger.error("Error: wrong control sequence from server")
             self.emptybuffer()
             return None
+
+    def _recv_exactly(self, length):
+        """Receives exactly length bytes: recv() may return fewer."""
+        data = bytearray()
+        while len(data) < length:
+            chunk = self.socket.recv(length - len(data))
+            if not chunk:  # instead of looping forever on a closed connection
+                raise ConnectionError("The monitor server closed the connection.")
+            data += chunk
+        return bytes(data)
 
     def emptybuffer(self):
         for _i in range(100):
@@ -214,6 +223,9 @@ class DummyClient:  # pragma: no cover
 
     fpgamemory = fpgadict({str(0x40100014): 1})  # scope decimation initial value
 
+    def __init__(self, fpga_profile=None):
+        self.fpga_profile = fpga_profile
+
     def read_fpgamemory(self, addr):
         # here we implement a fraction of the memory map to simulate the actual redpitaya
         # scope
@@ -244,23 +256,55 @@ class DummyClient:  # pragma: no cover
             return 0
         # DSP modules
         for module in DSP_INPUTS:
+            # IIR, CORDIC, and Arithmetic are profile-specific aliases for
+            # the same DSP address. Skip inactive aliases before interpreting
+            # their overlapping module-local register maps.
+            if (
+                self.fpga_profile is not None
+                and module in {"iir", "cordic", "arithmetic"}
+                and module not in self.fpga_profile.hardware.get("dsp_inputs", [])
+            ):
+                continue
             offset = addr - dsp_addr_base(module)
             if module.startswith("pid"):
-                if offset == 0x220:  # FILTERSTAGES
+                if offset == 0x210:  # DERIVATIVE
+                    if self.fpga_profile is not None:
+                        return self.fpga_profile.hardware.get("pid_derivative", 0)
+                    return 0
+                elif offset == 0x214:  # DERIVATIVE_FILTER_SHIFT reset value
+                    return 4
+                elif offset == 0x220:  # FILTERSTAGES
+                    if self.fpga_profile is not None:
+                        return self.fpga_profile.hardware["pid_input_filter_stages"]
                     return 4
                 elif offset == 0x228:  # MINBW
                     return 1
             elif module.startswith("iir"):
+                profile_hardware = (
+                    self.fpga_profile.hardware if self.fpga_profile is not None else {}
+                )
                 iir_map = {
-                    0x200: 64,  # IIRBITS
-                    0x204: 32,  # IIRSHIFT
-                    0x208: 16,  # IIRSTAGES
+                    0x200: profile_hardware.get("iir_bits", 32),
+                    0x204: profile_hardware.get("iir_shift", 29),
+                    0x208: profile_hardware.get("iir_stages", 14),
                     0x220: 1,  # filterstages
                     0x108: 0,  # overflow
                 }
                 if offset in iir_map:
                     return iir_map[offset]
             elif module.startswith("iq"):
+                if offset == 0x240:  # optional VCO ABI signature
+                    if self.fpga_profile is not None:
+                        return self.fpga_profile.hardware.get("iq_vco_abi", 0)
+                    return 0
+                if offset == 0x244:  # optional integrated CORDIC ABI signature
+                    if (
+                        self.fpga_profile is not None
+                        and module
+                        in self.fpga_profile.hardware.get("iq_cordic_modules", [])
+                    ):
+                        return self.fpga_profile.hardware.get("iq_cordic_abi", 0)
+                    return 0
                 if offset == 0x220:  # filterstages
                     return 1
                 # rbw filter register
@@ -268,6 +312,14 @@ class DummyClient:  # pragma: no cover
                     return 2
                 elif offset == 0x238:  # minbw = 0x238
                     return 1
+            elif module == "cordic" and offset == 0x18:
+                if self.fpga_profile is not None:
+                    return self.fpga_profile.hardware.get("cordic_abi", 0)
+                return 0
+            elif module == "arithmetic" and offset == 0x200:
+                if self.fpga_profile is not None:
+                    return self.fpga_profile.hardware.get("arithmetic_abi", 0)
+                return 0
             for filter_module in ["iq", "pid", "iir"]:
                 if module.startswith(filter_module):
                     filter_map = {

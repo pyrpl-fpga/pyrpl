@@ -61,7 +61,7 @@ class CalibrationData(LockboxModule):
         self's attributes).
         """
         if curve is None:
-            self.logger.warning(
+            self._logger.warning(
                 "Curve object for calibration is None. No calibration will be performed."
             )
         else:
@@ -88,6 +88,11 @@ class Signal(LockboxModule, SignalModule):
             self.name,
         )
         return "off"
+
+    def _disconnect(self):
+        """Stop driving the analog outputs with the hardware modules of this
+        signal. Called when the signal or its lockbox is removed, but not when
+        PyRPL closes: a running lock must survive the end of a session."""
 
     def get_analog_offset(self, duration=1.0):
         """function to acquire the analog offset of the signal (with nothing connected).
@@ -525,7 +530,13 @@ class InputFromOutput(InputDirect):
         return None
 
     input_signal = InputSelectProperty(
-        options=(lambda instance: ["lockbox.outputs." + key for key in instance.lockbox.outputs]),
+        options=(
+            lambda instance: [
+                "lockbox.outputs." + key
+                # ModuleDict iteration yields modules rather than dictionary keys.
+                for key in instance.lockbox.outputs.keys()  # noqa: SIM118
+            ]
+        ),
         doc="lockbox signal used as input",
     )
 
@@ -556,6 +567,9 @@ class InputFromOutput(InputDirect):
                 "InputFromOutput %s is not configured; it cannot be locked.",
                 self.name,
             )
+            return False
+        if getattr(output, "_pid", None) is None:
+            self._logger.log(loglevel, "Output %s of %s is not in use.", output.name, self.name)
             return False
         inputdsp = output.pid.input
         forwarded_input = None
@@ -607,30 +621,54 @@ class IqQuadratureFactorProperty(FloatProperty):
     """this is a direct link to quadrature_factor because we want to
     benefit from its validate_and_normalize function"""
 
+    # Without an IQ module reserved (the input was never set up), the value is
+    # kept here and applied by the first setup: reading it must not reserve one.
+
     def set_value(self, instance, value):
-        instance.iq.quadrature_factor = value
+        iq = getattr(instance, "_iq", None)
+        if iq is not None:
+            iq.quadrature_factor = value
+            value = iq.quadrature_factor
+        setattr(instance, "_" + self.name, value)
         return value
 
     def get_value(self, obj):
-        return obj.iq.quadrature_factor
+        iq = getattr(obj, "_iq", None)
+        if iq is not None:
+            return iq.quadrature_factor
+        return getattr(obj, "_" + self.name, self.default)
 
 
 class IqFilterProperty(FilterProperty):
+    # Without an IQ module reserved, the value is kept here and applied by the
+    # first setup of the input (see IqQuadratureFactorProperty).
+
     def set_value(self, instance, val):
         try:
             val = list(val)
         except TypeError:
             val = [val, val]  # preferentially choose second order filter
-        instance.iq.bandwidth = val
-        super().set_value(instance, self.get_value(instance))
+        iq = getattr(instance, "_iq", None)
+        if iq is not None:
+            iq.bandwidth = val
+            val = iq.bandwidth
+        super().set_value(instance, val)
         return val
 
     def get_value(self, instance):
-        return instance.iq.bandwidth
+        iq = getattr(instance, "_iq", None)
+        if iq is not None:
+            return iq.bandwidth
+        if not hasattr(instance, "_" + self.name):
+            lowest = self.valid_frequencies(instance)[0]
+            setattr(instance, "_" + self.name, [lowest, lowest])
+        return getattr(instance, "_" + self.name)
 
     def valid_frequencies(self, module):
-        # only allow the low-pass filter options (exclude negative high-pass options)
-        return [v for v in module.iq.__class__.bandwidth.valid_frequencies(module.iq) if v >= 0]
+        # only allow the low-pass filter options (exclude negative high-pass
+        # options); any IQ module gives them, without reserving it
+        iq = getattr(module, "_iq", None) or module.pyrpl.rp.iq0
+        return [v for v in iq.__class__.bandwidth.valid_frequencies(iq) if v >= 0]
 
 
 class InputIq(InputSignal):
@@ -672,12 +710,19 @@ class InputIq(InputSignal):
 
     @property
     def iq(self):
-        if not hasattr(self, "_iq") or self._iq is None:
+        """The IQ module of this input, reserved at the first access (the
+        first setup of the input)."""
+        if getattr(self, "_iq", None) is None:
             self._iq = self.pyrpl.iqs.pop(self.name)
+            # modules that listen to this input resolved it to 'off' until now
+            self.lockbox._refresh_references(f"{self.lockbox.name}.inputs.{self.name}")
         return self._iq
 
     def signal(self):
-        return self.iq.name
+        """The IQ module of this input, or 'off' before the input is set up.
+        Listing the signals (scopes, input selectors) must not reserve IQs."""
+        iq = getattr(self, "_iq", None)
+        return iq.name if iq is not None else "off"
 
     def _clear(self):
         if hasattr(self, "_iq") and self._iq is not None:
@@ -685,11 +730,21 @@ class InputIq(InputSignal):
             self._iq = None
         super()._clear()
 
+    def _disconnect(self):
+        """Stop the modulation of this input on the analog outputs."""
+        iq = getattr(self, "_iq", None)
+        if iq is None:
+            return
+        iq.amplitude = 0
+        iq.output_direct = "off"
+        if "vco_on" in iq._setup_attributes:
+            iq.vco_on = False
+
     def _setup(self):
         """
         setup a PDH error signal using the attribute values
         """
-        self.iq.setup(
+        settings = dict(
             frequency=self.mod_freq,
             amplitude=self.mod_amp,
             phase=self.mod_phase,
@@ -699,5 +754,13 @@ class InputIq(InputSignal):
             acbandwidth=self.acbandwidth,
             quadrature_factor=self.quadrature_factor,
             output_signal="quadrature",
-            output_direct=self.mod_output,
+            # without modulation, leave the analog outputs to other modules
+            output_direct=self.mod_output if self.mod_amp != 0 else "off",
+            # settings that a previous user of the IQ module may have changed
+            modulation_at_2f="off",
+            demodulation_at_2f="off",
+            trigger_source="immediately",
         )
+        if "vco_on" in self.iq._setup_attributes:  # FPGA profiles with an IQ VCO
+            settings["vco_on"] = False
+        self.iq.setup(**settings)

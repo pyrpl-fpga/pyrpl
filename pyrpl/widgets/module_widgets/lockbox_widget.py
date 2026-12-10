@@ -10,6 +10,14 @@ the setpoint, which is the case for many systems. The key parts of the widget ar
         class. Before attempting to lock, it's recommendable, and sometimes even
         mandatory, to press this button.
 
+        Each class keeps its own settings (inputs, outputs, stages, model
+        parameters and calibrations): selecting another class stores the
+        settings of the current one in the config file, and selecting it again
+        restores them. When the class changes, the lock stops, the PIDs and
+        IQ modules of the former class are disconnected from the analog
+        outputs, and the inputs of other modules that listened to its signals
+        are switched off.
+
 *	Stages: In many situations, it might be desirable to start locking the
         system with a certain set of locking parameters, and once this has been
         achieved, switch to a different set with possibly a different signal.
@@ -27,10 +35,30 @@ the setpoint, which is the case for many systems. The key parts of the widget ar
         (checkbox disabled) or leave unaffected  (checkbox greyed out) the
         locking state when the stage is activated. The checkbox and field "reset
         offset" determine whether the lockbox should reset its output to a certain
-        level when this stage is reached.
+        level when this stage is reached. While the lockbox is locked, changes
+        to the last stage (e.g. its gain factor) apply immediately, without
+        restarting the sequence.
+
+        Sign of the gain factor: the Red Pitaya PID computes
+        error = input - setpoint, and the lockbox does not compensate this
+        sign (the convention is kept so that existing configurations keep
+        working). If the output's dc_gain and the input calibration describe
+        the system with the correct signs, a stage locks with a negative gain
+        factor. A positive gain factor then gives positive feedback: the
+        output runs to its limit, or the lock lands on a mirror point (the
+        other side of a fringe, or a sideband zero crossing of a PDH signal).
 
 *	Inputs and outputs: the PI parameters, together with limits, unit
-        conversions and so on, are set in these tabs.
+        conversions and so on, are set in these tabs. An output reserves a
+        PID, and connects it to its output channel, only when the lockbox
+        first sweeps, locks or sets its offset: a lockbox that is never used
+        drives nothing, and its PIDs remain available to other modules.
+
+*	Gain optimizer: while the lockbox is locked, "start" alternately raises
+        and lowers the gain factor of the last stage by "amplitude", measures
+        the rms of its error signal, and moves the gain factor towards the
+        minimum of the rms ("unity_gain_frequency" sets the speed). "stop"
+        keeps the optimized gain factor; a lost lock also stops it.
 
 The lockbox module is completely customizable and allows to implement complex
 locking logic by inheriting the "Lockbox" class and adding the new class into
@@ -368,6 +396,24 @@ class WidgetAssisted(QtWidgets.QWidget):
         self.v2.addWidget(self.analog_filter)
 
 
+class WidgetDerivative(QtWidgets.QWidget):
+    """Derivative settings shared by manual and assisted PID design."""
+
+    def __init__(self, parent):
+        super().__init__(parent)
+        self.layout = QtWidgets.QVBoxLayout(self)
+        attributes = parent.parent.attribute_widgets
+        self.d = attributes["d"]
+        self.ratio = attributes["derivative_filter_ratio"]
+        self.d.label.setText("derivative unity-gain (Hz)")
+        self.ratio.label.setText("derivative roll-off ratio")
+        self.d.widget.set_log_increment()
+        self.layout.addWidget(self.d)
+        self.layout.addWidget(self.ratio)
+        self.layout.setSpacing(0)
+        self.layout.setContentsMargins(0, 0, 0, 0)
+
+
 class PidProperties(QtWidgets.QGroupBox):
     def __init__(self, parent):
         super().__init__(parent)
@@ -378,6 +424,8 @@ class PidProperties(QtWidgets.QGroupBox):
         self.layout.addLayout(self.v2)
         self.v1 = QtWidgets.QVBoxLayout()
         self.layout.addLayout(self.v1)
+        self.v3 = QtWidgets.QVBoxLayout()
+        self.layout.addLayout(self.v3)
 
         self.radio_group = QtWidgets.QButtonGroup()
         self.manual = QtWidgets.QRadioButton("manual design")
@@ -398,9 +446,14 @@ class PidProperties(QtWidgets.QGroupBox):
         self.v2.addWidget(self.assisted_widget)
         self.v2.addStretch(5)
 
+        self.derivative_widget = WidgetDerivative(self)
+        self.v3.addWidget(self.derivative_widget)
+        self.v3.addStretch(5)
+        self.derivative_widget.setVisible(self.module.derivative_available)
+
         self.setTitle("Pid control")
 
-        for v in (self.v1, self.v2, self.layout):
+        for v in (self.v1, self.v2, self.v3, self.layout):
             v.setSpacing(0)
             v.setContentsMargins(5, 1, 0, 0)
 

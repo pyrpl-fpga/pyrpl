@@ -43,7 +43,8 @@ module red_pitaya_iq_modulator_block #(
     parameter     OUTBITS   = 14,
     parameter     SINBITS   = 14,
     parameter     GAINBITS  = 16,
-    parameter     SHIFTBITS = 0)
+    parameter     SHIFTBITS = 0,
+    parameter     SECONDPRODUCT_PIPELINE = 0)
 (
     input clk_i,
     input signed [SINBITS-1:0] sin, 
@@ -59,19 +60,41 @@ module red_pitaya_iq_modulator_block #(
     output signed [OUTBITS-1:0] signal_q2_o  //the q-quadrature
 );
 
+// The timing-optimized profile registers filtered quadratures before the
+// multiplier datapaths, keeping filter bypass muxes out of those paths.
+reg signed [INBITS-1:0] signal1_reg;
+reg signed [INBITS-1:0] signal2_reg;
+always @(posedge clk_i) begin
+    signal1_reg <= signal1_i;
+    signal2_reg <= signal2_i;
+end
+
+localparam PRODUCTBITS = INBITS + GAINBITS;
+
+// Register the full-width gain products before saturation.  This splits the
+// DSP multiplication from the wide saturation logic across two cycles.
+(* use_dsp = "yes" *) wire signed [PRODUCTBITS-1:0] firstproduct1_mult = signal1_reg * g1;
+(* use_dsp = "yes" *) wire signed [PRODUCTBITS-1:0] firstproduct2_mult = signal2_reg * g4;
+reg signed [PRODUCTBITS-1:0] firstproduct1_mult_reg;
+reg signed [PRODUCTBITS-1:0] firstproduct2_mult_reg;
+
+always @(posedge clk_i) begin
+    firstproduct1_mult_reg <= firstproduct1_mult;
+    firstproduct2_mult_reg <= firstproduct2_mult;
+end
+
 // firstproduct
 wire signed [OUTBITS-1:0] firstproduct1;
 wire signed [OUTBITS-1:0] firstproduct2;
 
-red_pitaya_product_sat  #(
-	.BITS_IN1(INBITS),
-	.BITS_IN2(GAINBITS),
+red_pitaya_saturate #(
+	.BITS_IN(PRODUCTBITS),
 	.SHIFT(GAINBITS+INBITS-OUTBITS-SHIFTBITS),
 	.BITS_OUT(OUTBITS))
 firstproduct_saturation [1:0]
-( .factor1_i  (  {signal2_i, signal1_i} ),
-  .factor2_i  (  {       g4,        g1} ),
-  .product_o  (  {firstproduct2, firstproduct1})
+( .input_i  (  {firstproduct2_mult_reg, firstproduct1_mult_reg} ),
+  .output_o (  {firstproduct2,          firstproduct1}          ),
+  .overflow ()
 );
 
 // buffering - one extra bit for the sum with g2
@@ -87,6 +110,25 @@ wire signed [OUTBITS+1+SINBITS-1-1:0] secondproduct2;
 assign secondproduct1 = firstproduct1_reg * sin;
 assign secondproduct2 = firstproduct2_reg * cos;
 
+// Dense profiles can register the second multiplier outputs before their
+// wide addition.  The constant generate condition removes these registers
+// entirely in profiles that retain the lower-latency datapath.
+wire signed [OUTBITS+1+SINBITS-1-1:0] secondproduct1_for_sum;
+wire signed [OUTBITS+1+SINBITS-1-1:0] secondproduct2_for_sum;
+generate if (SECONDPRODUCT_PIPELINE) begin : secondproduct_pipeline
+    reg signed [OUTBITS+1+SINBITS-1-1:0] secondproduct1_reg;
+    reg signed [OUTBITS+1+SINBITS-1-1:0] secondproduct2_reg;
+    always @(posedge clk_i) begin
+        secondproduct1_reg <= secondproduct1;
+        secondproduct2_reg <= secondproduct2;
+    end
+    assign secondproduct1_for_sum = secondproduct1_reg;
+    assign secondproduct2_for_sum = secondproduct2_reg;
+end else begin : secondproduct_direct
+    assign secondproduct1_for_sum = secondproduct1;
+    assign secondproduct2_for_sum = secondproduct2;
+end endgenerate
+
 //sum of second product has an extra bit
 reg signed [OUTBITS+1+SINBITS-1:0] secondproduct_sum;
 reg signed [OUTBITS-1:0] secondproduct_out;
@@ -94,7 +136,7 @@ wire signed [OUTBITS-1:0] secondproduct_sat;
 
 //summation and saturation management, and buffering
 always @(posedge clk_i) begin
-    secondproduct_sum <= secondproduct1 + secondproduct2;
+    secondproduct_sum <= secondproduct1_for_sum + secondproduct2_for_sum;
     secondproduct_out <= secondproduct_sat;
 end
 
@@ -115,29 +157,34 @@ assign dat_o = secondproduct_out;
 //output the scaled quadrature
 wire signed [OUTBITS-1:0] q1_product;
 wire signed [OUTBITS-1:0] q2_product;
+(* use_dsp = "yes" *) wire signed [PRODUCTBITS-1:0] q1_product_mult = signal1_reg * g3;
+(* use_dsp = "yes" *) wire signed [PRODUCTBITS-1:0] q2_product_mult = signal2_reg * g3;
+reg signed [PRODUCTBITS-1:0] q1_product_mult_reg;
+reg signed [PRODUCTBITS-1:0] q2_product_mult_reg;
+
+always @(posedge clk_i) begin
+    q1_product_mult_reg <= q1_product_mult;
+    q2_product_mult_reg <= q2_product_mult;
+end
 
 //output first quadrature to scope etc.
-red_pitaya_product_sat  #(
-	.BITS_IN1(INBITS),
-	.BITS_IN2(GAINBITS),
+red_pitaya_saturate #(
+	.BITS_IN(PRODUCTBITS),
 	.SHIFT(SHIFTBITS+2),
 	.BITS_OUT(OUTBITS))
 i0_product_and_sat (
-  .factor1_i(signal1_i),
-  .factor2_i(g3),
-  .product_o(q1_product),
+  .input_i(q1_product_mult_reg),
+  .output_o(q1_product),
   .overflow ()
 );
 // output second quadrature to scope etc.
-red_pitaya_product_sat  #(
-	.BITS_IN1(INBITS),
-	.BITS_IN2(GAINBITS),
+red_pitaya_saturate #(
+	.BITS_IN(PRODUCTBITS),
 	.SHIFT(SHIFTBITS+2),
 	.BITS_OUT(OUTBITS))
 q0_product_and_sat (
-  .factor1_i(signal2_i),
-  .factor2_i(g3),
-  .product_o(q2_product),
+  .input_i(q2_product_mult_reg),
+  .output_o(q2_product),
   .overflow ()
 );
 

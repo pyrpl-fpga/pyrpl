@@ -137,6 +137,12 @@ class IirListProperty(ComplexProperty):
 class IirLoopsRegister(IntRegister):
     """IIR decimation register with one-shot automatic loop selection."""
 
+    def _create_widget(self, module, widget_name=None):
+        widget = super()._create_widget(module, widget_name=widget_name)
+        if widget is not None:
+            widget.widget.setMinimum(module._minloops)
+        return widget
+
     def validate_and_normalize(self, obj, value):
         if value is None:
             # A hardware register cannot store None. Remember the request so
@@ -144,7 +150,10 @@ class IirLoopsRegister(IntRegister):
             obj._loops_automatic = True
             return self.get_value(obj)
         obj._loops_automatic = False
-        return super().validate_and_normalize(obj, value)
+        # The minimum differs between the pipelined default profile and the
+        # legacy datapath, so it cannot be fixed on this shared descriptor.
+        value = int(round(value))
+        return max(min(value, self.max), obj._minloops)
 
 
 class IirFloatListProperty(FloatAttributeListProperty):
@@ -258,16 +267,17 @@ class TfTypeProperty(SelectProperty):
 class IIR(FilterModule):
     _signal_launcher = SignalLauncherIir
     iirfilter = None  # will be set by setup()
-    _minloops = 3  # minimum number of loops for correct behaviour
+    _minloops = 4  # minimum number of loops for the pipelined multiplier datapath
     _maxloops = 1023
     _loops_automatic = False
     # the first biquad (self.coefficients[0] has _delay cycles of delay
     # from input to output_signal. Biquad self.coefficients[i] has
     # _delay+i cycles of delay.
+
     # Empirically calibrated from the phase slope of hardware frequency
     # responses. The registered-multiplier bitstream adds one more cycle and
     # therefore uses 6.5 cycles.
-    _delay = 5.5
+    _delay = 6.5  # one extra cycle for the registered full-width products
 
     # parameters for scipy.signal.cont2discrete
     _method = "gbt"  # method to go from continuous to discrete coefficients
@@ -439,6 +449,8 @@ class IIR(FilterModule):
             raise ValueError("bitlength must be between 1 and 64")
         lo = int(lo) & ((1 << 32) - 1)
         if bitlength <= 32:
+            # Values narrower than one register are entirely stored in lo.
+            # Mask padding bits before interpreting the two's-complement sign.
             v = lo & ((1 << bitlength) - 1)
         else:
             hi = int(hi) & ((1 << (bitlength - 32)) - 1)
@@ -967,9 +979,7 @@ class IIR(FilterModule):
     def _product_sat(self, factor1_i, factor2_i):
         # Match red_pitaya_product_sat: add half an LSB before the arithmetic
         # right shift, then saturate to the internal signal width.
-        result = (
-            int(factor1_i) * int(factor2_i) + (1 << (self._IIRSHIFT - 1))
-        ) >> self._IIRSHIFT
+        result = (int(factor1_i) * int(factor2_i) + (1 << (self._IIRSHIFT - 1))) >> self._IIRSHIFT
         return self._saturate(result, bits=self._IIRBITS)
 
     def _saturate(self, val, bits):

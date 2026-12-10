@@ -80,7 +80,13 @@
  * 
  */
 
-module red_pitaya_top (
+module red_pitaya_top #(
+   parameter PID_DERIVATIVE = 0,
+   parameter PID_FILTERSTAGES = 0,
+   parameter PID_DERIVATIVE_FILTER_SHIFT = 4,
+   parameter IQ_VCO = 0,
+   parameter ARITHMETIC = 0
+) (
    // PS connections
    inout  [54-1: 0] FIXED_IO_mio       ,
    inout            FIXED_IO_ps_clk    ,
@@ -280,7 +286,7 @@ wire                  ser_clk ;
 
 // PWM clock and reset
 wire                  pwm_clk ;
-reg                   pwm_rstn;
+(* keep = "true" *) reg [4-1:0] pwm_rstn;
 
 // ADC signals
 wire                  adc_clk;
@@ -341,8 +347,7 @@ dac_rst  <= ~frstn[0] | ~pll_locked;
 
 // PWM reset (active low)
 always @(posedge pwm_clk)
-pwm_rstn <=  frstn[0] &  pll_locked;
-
+    pwm_rstn <= {4{frstn[0] & pll_locked}};
 ////////////////////////////////////////////////////////////////////////////////
 // ADC IO
 ////////////////////////////////////////////////////////////////////////////////
@@ -421,6 +426,20 @@ red_pitaya_hk i_hk (
 IOBUF i_iobufp [8-1:0] (.O(exp_p_in), .IO(exp_p_io), .I(exp_p_out), .T(~exp_p_dir) );
 IOBUF i_iobufn [8-1:0] (.O(exp_n_in), .IO(exp_n_io), .I(exp_n_out), .T(~exp_n_dir) );
 
+// The expansion pins are asynchronous to the ADC/DSP clock. Synchronize them
+// once here so every IQ/PID module and every FPGA profile sees the same bus.
+(* ASYNC_REG = "TRUE" *) reg [16-1:0] iq_trigger_meta;
+(* ASYNC_REG = "TRUE" *) reg [16-1:0] iq_trigger_sync;
+always @(posedge adc_clk) begin
+  if (!adc_rstn) begin
+    iq_trigger_meta <= 16'd0;
+    iq_trigger_sync <= 16'd0;
+  end else begin
+    iq_trigger_meta <= {exp_n_in, exp_p_in};
+    iq_trigger_sync <= iq_trigger_meta;
+  end
+end
+
 //---------------------------------------------------------------------------------
 //  Oscilloscope application
 
@@ -497,7 +516,13 @@ red_pitaya_asg i_asg (
 //---------------------------------------------------------------------------------
 //  DSP module
 
-red_pitaya_dsp i_dsp (
+red_pitaya_dsp #(
+  .PID_DERIVATIVE              ( PID_DERIVATIVE              ),
+  .PID_FILTERSTAGES            ( PID_FILTERSTAGES            ),
+  .PID_DERIVATIVE_FILTER_SHIFT ( PID_DERIVATIVE_FILTER_SHIFT ),
+  .IQ_VCO                      ( IQ_VCO                      ),
+  .ARITHMETIC                  ( ARITHMETIC                  )
+) i_dsp (
    // signals
   .clk_i           (  adc_clk                    ),  // clock
   .rstn_i          (  adc_rstn                   ),  // reset - active low
@@ -511,6 +536,8 @@ red_pitaya_dsp i_dsp (
   .scope1_o        (  to_scope_a             ),
   .scope2_o        (  to_scope_b             ),
   .asg1phase_i     (  asg1phase_o            ),
+  .iq_trigger_i    (  iq_trigger_sync         ),
+  .pid_enable_i    (  iq_trigger_sync         ),
 
   .pwm0            (  pwm_signals[0]         ),
   .pwm1            (  pwm_signals[1]         ),

@@ -60,6 +60,34 @@ represented in the schematic)::
 
   output_signal='pfd'
 
+In the ``cordic`` and ``cordic_vco`` FPGA profiles, IQ0 and IQ1 have a CORDIC
+phase detector instead: it outputs the phase ``atan2(Q, I)`` of the
+demodulated quadratures, in turns, which is also read with ``cordic_phase``::
+
+  output_signal='cordic'
+
+
+Voltage-controlled oscillator
+-----------------------------
+
+In the ``cordic_vco`` FPGA profile, any DSP signal can tune the frequency of
+the local oscillator, e.g. to build a phase-locked loop with the CORDIC phase
+detector::
+
+  vco_input='cordic'  # DSP signal tuning the frequency
+  vco_range=2e6  # frequency deviation in Hz for +1 V at vco_input
+  vco_on=True
+
+
+External trigger
+----------------
+
+The local oscillator can wait for a rising edge on an expansion pin before
+starting, so that the oscillators of several boards start together::
+
+  trigger_source='external'
+  trigger_pin='P0'
+
 
 Tuneable bandpass filter
 ---------------------------
@@ -104,6 +132,21 @@ class IqWidget(ModuleWidget):
         self.attribute_widgets["frequency"].layout_v.insertWidget(
             3, self.attribute_widgets["phase"]
         )
+        if "vco_input" in self.attribute_widgets:
+            self.attribute_layout.addWidget(self.attribute_widgets["vco_input"])
+            self.attribute_widgets["vco_input"].layout_v.insertWidget(
+                3, self.attribute_widgets["vco_on"]
+            )
+            self.attribute_widgets["vco_input"].layout_v.insertWidget(
+                4, self.attribute_widgets["vco_range"]
+            )
+        self.attribute_layout.addWidget(self.attribute_widgets["trigger_source"])
+        self.attribute_widgets["trigger_source"].layout_v.insertWidget(
+            3, self.attribute_widgets["trigger_pin"]
+        )
+        self.button_arm_trigger = QtWidgets.QPushButton("Arm external trigger")
+        self.attribute_widgets["trigger_source"].layout_v.insertWidget(4, self.button_arm_trigger)
+        self.button_arm_trigger.clicked.connect(self.module.arm_trigger)
         self.attribute_layout.addWidget(self.attribute_widgets["bandwidth"])
         self.attribute_widgets["bandwidth"].layout_v.insertWidget(
             3, self.attribute_widgets["demodulation_at_2f"]

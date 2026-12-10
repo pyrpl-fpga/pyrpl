@@ -7,3 +7,6 @@ User's guide to PyRPL
    installation/index
    tutorial/index
    basics/index
+   fpga_profiles
+   board_synchronization
+   scpi_server

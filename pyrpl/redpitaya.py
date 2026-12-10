@@ -17,6 +17,7 @@
 ###############################################################################
 
 import contextlib
+import hashlib
 import logging
 import os
 import random
@@ -31,6 +32,8 @@ from scp import SCPException
 from . import hardware_modules as rp
 from . import redpitaya_client
 from .errors import ExpectedPyrplError
+from .fpga_profiles import get_fpga_profile
+from .hardware_modules.dsp import DSP_INPUTS
 from .memory import MemoryTree
 from .pyrpl_utils import (
     get_unique_name_list_from_class_list,
@@ -50,8 +53,9 @@ defaultparameters = dict(
     autostart=True,  # autostart the client?
     reloadserver=False,  # reinstall the server at startup if not necessary?
     reloadfpga="auto",  # reload the fpga binfile at startup? True/False/'auto'
-    filename="fpga/red_pitaya.bin",  # default name of the binfile for the fpga
-    dtbo_filename="fpga/red_pitaya.dtbo",  # default name of device tree file
+    fpga_profile="default",  # packaged FPGA hardware/software profile
+    filename="fpga/red_pitaya.bin",  # old path is migrated to the selected profile
+    dtbo_filename="fpga/red_pitaya.dtbo",  # old path is migrated to the selected profile
     # name of the binfile on the server and in the device tree overlay file
     serverbinfilename="fpga.bin",
     serverdtbofilename="fpga.dtbo",  # name of the device tree overlay file on the server
@@ -60,21 +64,15 @@ defaultparameters = dict(
     frequency_correction=1.0,  # actual FPGA frequency is 125 MHz * frequency_correction
     timeout=1,  # timeout in seconds for ssh communication
     monitor_server_name="monitor_server",  # name of the server program on redpitaya
+    scpi_server=False,  # start the read-only SCPI server for other acquisition programs?
+    scpi_port=5000,  # port of the read-only SCPI server
+    scpi_server_name="pyrpl_scpi_server",  # name of the SCPI server program on redpitaya
     silence_env=False,  # suppress all environment variables that may override the configuration?
     gui=True,  # show graphical user interface or work on command-line only?
 )
 
 
 class RedPitaya:
-    cls_modules = (
-        [rp.HK, rp.AMS, rp.Scope, rp.Sampler, rp.Asg0, rp.Asg1]
-        + [rp.Pwm] * 2
-        + [rp.Iq] * 3
-        + [rp.Pid] * 3
-        + [rp.Trig]
-        + [rp.IIR]
-    )
-
     def __init__(
         self,
         config=None,  # configfile is needed to store parameters. None simulates one
@@ -101,8 +99,9 @@ class RedPitaya:
             autostart=True,  # autostart the client?
             reloadserver=False,  # reinstall the server at startup if not necessary?
             reloadfpga='auto',  # reload the fpga bitfile at startup? True/False/'auto'
-            filename='fpga/red_pitaya.bin',  # name of the binfile for the fpga
-            dtbo_filename='fpga/red_pitaya.dtbo', # name of device tree file
+            fpga_profile='default',  # packaged FPGA hardware/software profile
+            filename='fpga/red_pitaya.bin',  # migrated to the selected profile
+            dtbo_filename='fpga/red_pitaya.dtbo', # migrated to the selected profile
             # name of the binfile on the server and in the device tree overlay file
             serverbinfilename='fpga.bin',
             serverdtbofilename='fpga.dtbo',  # name of the device tree overlay file on the server
@@ -111,6 +110,9 @@ class RedPitaya:
             frequency_correction=1.0,  # actual FPGA frequency is 125 MHz * frequency_correction
             timeout=3,  # timeout in seconds for ssh communication
             monitor_server_name='monitor_server',  # name of the server program on redpitaya
+            scpi_server=False,  # start the read-only SCPI server for other programs?
+            scpi_port=5000,  # port of the read-only SCPI server
+            scpi_server_name='pyrpl_scpi_server',  # name of the SCPI server program
             # suppress all environment variables that may override the configuration?
             silence_env=False,
             gui=True  # show graphical user interface or work on command-line only?
@@ -130,9 +132,7 @@ class RedPitaya:
         # 3. config file
         # 4. command line arguments
         # 5. (if missing information) request from GUI or command-line
-        self.parameters = defaultparameters  # BEWARE: By not copying the
-        # dictionary, defaultparameters are modified in the session (which
-        # can be advantageous for instance with hostname in unit_tests)
+        self.parameters = dict(defaultparameters)
 
         # get parameters from os.environment variables
         if not self.parameters["silence_env"]:
@@ -166,6 +166,20 @@ class RedPitaya:
             )
         # settings from class initialisation / command line
         update_with_typeconversion(self.parameters, kwargs)
+
+        # Resolve the profile before connecting, flashing, or constructing
+        # modules. Existing configurations commonly contain the old package
+        # paths; treat those and other managed profile paths as defaults unless
+        # the caller explicitly supplied a custom filename.
+        self.fpga_profile = get_fpga_profile(self.parameters["fpga_profile"])
+        self.parameters["fpga_profile"] = self.fpga_profile.id
+        self.cls_modules = tuple(
+            getattr(rp, class_name) for class_name in self.fpga_profile.hardware_modules
+        )
+        self._resolve_profile_files(
+            filename_explicit="filename" in kwargs,
+            dtbo_filename_explicit="dtbo_filename" in kwargs,
+        )
         # get missing connection settings from gui/command line
         if self.parameters["hostname"] is None or self.parameters["hostname"] == "":
             gui = "gui" not in self.c._keys() or self.c.gui
@@ -241,6 +255,28 @@ class RedPitaya:
         self.logger.info(f"Successfully connected to Redpitaya with hostname {self.ssh.hostname}.")
         self.parent = self
 
+    def _resolve_profile_files(self, filename_explicit=False, dtbo_filename_explicit=False):
+        """Select packaged profile files while preserving explicit overrides."""
+
+        def is_managed_path(value, basename):
+            if value in (None, ""):
+                return True
+            normalized = str(value).replace("\\", "/")
+            return normalized == f"fpga/{basename}" or normalized.startswith("fpga/bitstreams/")
+
+        if not filename_explicit and is_managed_path(
+            self.parameters.get("filename"), "red_pitaya.bin"
+        ):
+            self.parameters["filename"] = os.path.relpath(
+                self.fpga_profile.bitstream, os.path.dirname(__file__)
+            )
+        if not dtbo_filename_explicit and is_managed_path(
+            self.parameters.get("dtbo_filename"), "red_pitaya.dtbo"
+        ):
+            self.parameters["dtbo_filename"] = os.path.relpath(
+                self.fpga_profile.dtbo, os.path.dirname(__file__)
+            )
+
     def _configure_os_compatibility(self):
         """Apply settings imposed by the detected Red Pitaya OS."""
         if self.os_version.startswith("3."):
@@ -264,24 +300,34 @@ class RedPitaya:
             self.parameters["serverbinfilename"] = required_binfilename
             self.c["redpitaya"] = self.parameters
 
+    def _server_files(self):
+        """Packaged monitor_server binaries to try, in order of preference.
+
+        monitor_server_0.95 is a static hard-float build that runs on every OS
+        version; the legacy soft-float monitor_server is only a fallback for
+        OS versions older than 0.95."""
+        if self.os_version.startswith("3."):
+            return ["monitor_server_0.95"]
+        return ["monitor_server_0.95", "monitor_server"]
+
     def _should_reload_server(self):
-        """Return whether the bundled monitor server must be installed."""
+        """Return whether the board does not run one of the packaged monitor servers."""
         if self.parameters["reloadserver"]:
             return True
-        if not self.os_version.startswith("3."):
-            return False
 
         server_path = self.parameters["serverdirname"] + self.parameters["monitor_server_name"]
         self.ssh.ask()
-        result = self.ssh.ask(f"readelf -l {server_path} 2>&1")
-        if "/lib/ld-linux-armhf.so.3" in result:
-            self.logger.debug("Compatible OS 3 monitor_server already installed")
-            return False
+        result = self.ssh.ask(f"md5sum {server_path} 2>&1")
+        for serverfile in self._server_files():
+            local = os.path.join(
+                os.path.dirname(os.path.abspath(__file__)), "monitor_server", serverfile
+            )
+            with open(local, "rb") as binary:
+                if hashlib.md5(binary.read()).hexdigest() in result:
+                    self.logger.debug("Packaged %s already installed", serverfile)
+                    return False
 
-        self.logger.info(
-            "Installing the OS 3 compatible hard-float monitor_server at %s",
-            server_path,
-        )
+        self.logger.info("Installing the packaged monitor_server at %s", server_path)
         return True
 
     def _should_reload_fpga(self):
@@ -331,6 +377,12 @@ class RedPitaya:
                 # OS 3 can leave a pyrpl marker behind even when overlay.sh
                 # failed. Also require the fixed filename used by that script.
                 expected_image = expected_image and "fpga.bin" in result.lower()
+
+            # Until the RTL exposes a fixed profile-ID register, use a
+            # per-boot marker written only after a successful profile load.
+            self.ssh.ask()
+            loaded_profile = self.ssh.ask("cat /tmp/pyrpl_fpga_profile 2>/dev/null")
+            expected_image = expected_image and self.fpga_profile.id in loaded_profile.split()
 
             if expected_image:
                 self.logger.debug("FPGA already loaded with PyRPL image")
@@ -521,8 +573,7 @@ class RedPitaya:
         sleep(self.parameters["delay"])
         self.ssh.ask("rw")
         sleep(self.parameters["delay"])
-        self.ssh.ask("mkdir -p " + self.parameters["serverdirname"])
-        sleep(self.parameters["delay"])
+        self._ensure_serverdir()
 
         # send binfile after all checks
         bin_file_path = os.path.join(
@@ -565,6 +616,8 @@ class RedPitaya:
 
         # kill all other servers to prevent reading while fpga is flashed
         self.end()
+        # also an SCPI server left running by a previous session
+        self.endscpiserver()
         self.ssh.ask("killall nginx")
         self.ssh.ask("systemctl stop redpitaya_nginx")  # for 0.94 and higher
         sleep(3)  # sleep after stopping service
@@ -597,6 +650,7 @@ class RedPitaya:
         # Keep failed inputs on the board for manual fpgautil/dmesg
         # diagnostics. Successful loads no longer need the temporary files.
         if overlay_error is None:
+            self.ssh.ask(f"printf '{self.fpga_profile.id}\\n' > /tmp/pyrpl_fpga_profile")
             self.ssh.ask(
                 "rm -f "
                 + os.path.join(
@@ -660,22 +714,35 @@ class RedPitaya:
             self.logger.debug("Found recent bitfile. Age: %s", age)
             return True
 
+    def _ensure_serverdir(self):
+        """Create the server directory on the board and verify that it exists.
+
+        Uses a dedicated exec channel instead of the interactive shell, whose
+        output can get out of sync and silently swallow the mkdir command.
+        """
+        directory = self.parameters["serverdirname"]
+        last_output = ""
+        for _i in range(3):
+            _stdin, stdout, stderr = self.ssh.ssh.exec_command(
+                f"mkdir -p {directory} && test -d {directory}"
+            )
+            status = stdout.channel.recv_exit_status()
+            last_output = stderr.read().decode(errors="replace")
+            if status == 0:
+                return
+            self.logger.warning("Could not create %s on the Red Pitaya: %s", directory, last_output)
+            sleep(self.parameters["delay"])
+        raise OSError(f"Could not create directory {directory!r} on the Red Pitaya: {last_output}")
+
     def installserver(self):
         self.endserver()
         sleep(self.parameters["delay"])
         self.ssh.ask("rw")
         sleep(self.parameters["delay"])
-        self.ssh.ask("mkdir -p " + self.parameters["serverdirname"])
-        sleep(self.parameters["delay"])
+        self._ensure_serverdir()
         self.ssh.ask("cd " + self.parameters["serverdirname"])
         # try both versions
-
-        if self.os_version.startswith("3."):
-            serverfiles = ["monitor_server_0.95"]
-        else:
-            serverfiles = ["monitor_server", "monitor_server_0.95"]
-
-        for serverfile in serverfiles:
+        for serverfile in self._server_files():
             sleep(self.parameters["delay"])
             self.put_file(
                 os.path.join(
@@ -754,6 +821,103 @@ class RedPitaya:
         self.ssh.ask("killall " + self.parameters["monitor_server_name"])
         self._serverrunning = False
 
+    def _scpi_server_path(self):
+        return self.parameters["serverdirname"] + self.parameters["scpi_server_name"]
+
+    def _scpi_server_command(self):
+        """Command line of the SCPI server for the loaded FPGA profile."""
+        available = self.fpga_profile.hardware.get("dsp_inputs", list(DSP_INPUTS))
+        signals = ",".join(
+            f"{name}={index}" for name, index in DSP_INPUTS.items() if name in available
+        )
+        return (
+            f"{self._scpi_server_path()} -p {int(self.parameters['scpi_port'])} "
+            f"-i {self.fpga_profile.id} -s {signals}"
+        )
+
+    def _ssh_exec(self, command, timeout=10):
+        """Runs a command on its own ssh channel and returns stdout + stderr.
+
+        Unlike self.ssh.ask, this works while monitor_server occupies the
+        interactive shell, so the SCPI server can be managed at any time
+        without stopping the connection of PyRPL."""
+        _, stdout, stderr = self.ssh.ssh.exec_command(command, timeout=timeout)
+        return stdout.read().decode(errors="replace") + stderr.read().decode(errors="replace")
+
+    def _scpi_server_cmdline(self):
+        """Command line of the running SCPI server, or '' if it is not running."""
+        # arguments are separated by NUL bytes; converted here rather than with
+        # tr, as a NUL byte in an ssh command makes sshd drop the connection
+        result = self._ssh_exec(
+            "cat /proc/$(pidof -s {})/cmdline 2>/dev/null".format(
+                self.parameters["scpi_server_name"]
+            )
+        ).replace("\x00", " ")
+        return result if self.parameters["scpi_server_name"] + " -p" in result else ""
+
+    def installscpiserver(self):
+        """Uploads the SCPI server binary unless the board has the same one."""
+        local = os.path.join(
+            os.path.abspath(os.path.dirname(__file__)),
+            "monitor_server",
+            self.parameters["scpi_server_name"],
+        )
+        with open(local, "rb") as binary:
+            local_md5 = hashlib.md5(binary.read()).hexdigest()
+        remote = self._ssh_exec(f"md5sum {self._scpi_server_path()}")
+        if local_md5 in remote and not self.parameters["reloadserver"]:
+            return
+        self.endscpiserver()
+        # rw/ro remount the file system on OS versions that mount it read-only
+        path = "PATH=$PATH:/opt/redpitaya/sbin:/opt/redpitaya/bin; "
+        self._ssh_exec(
+            path + "command -v rw >/dev/null && rw; mkdir -p " + self.parameters["serverdirname"]
+        )
+        self.put_file(local, self._scpi_server_path())
+        self._ssh_exec(
+            path + f"chmod 755 {self._scpi_server_path()}; command -v ro >/dev/null && ro"
+        )
+        self.logger.debug("SCPI server installed at %s", self._scpi_server_path())
+
+    def startscpiserver(self):
+        """Starts the read-only SCPI server (parameter scpi_server=True).
+
+        The server runs in the background and survives the end of this PyRPL
+        session, so that other acquisition programs keep their connection. It
+        is only restarted when its settings change, and always stopped before
+        the FPGA is reprogrammed."""
+        if not self.parameters["scpi_server"] or not hasattr(self, "ssh"):
+            return
+        self.installscpiserver()
+        command = self._scpi_server_command()
+        if command in self._scpi_server_cmdline():
+            self.logger.debug("SCPI server already running: %s", command)
+            return
+        self.endscpiserver()
+        # the stock SCPI server uses the same port and writes to the FPGA
+        # registers of the stock image, which would disturb PyRPL
+        self._ssh_exec("systemctl stop redpitaya_scpi")
+        log = f"/tmp/{self.parameters['scpi_server_name']}.log"
+        self._ssh_exec(f"nohup {command} > {log} 2>&1 < /dev/null &")
+        sleep(10 * self.parameters["delay"])
+        if command in self._scpi_server_cmdline():
+            self.logger.info(
+                "Read-only SCPI server listening on %s:%d",
+                self.parameters["hostname"],
+                self.parameters["scpi_port"],
+            )
+        else:
+            self.logger.error(
+                "The SCPI server could not be started: %s", self._ssh_exec(f"cat {log}")
+            )
+
+    def endscpiserver(self):
+        """Stops the SCPI server and all its client connections."""
+        if not hasattr(self, "ssh"):
+            return
+        self._ssh_exec("killall " + self.parameters["scpi_server_name"])
+        sleep(self.parameters["delay"])
+
     def endclient(self):
         del self.client
         self.client = None
@@ -768,6 +932,8 @@ class RedPitaya:
             else:  # for os <= 1.0x
                 self.switch_led(gpiopin=0, state=False)
                 self.switch_led(gpiopin=7, state=False)
+        # read-only SCPI server for other acquisition programs (scpi_server=True)
+        self.startscpiserver()
         self.startserver()
         sleep(self.parameters["delay"])
         self.startclient()
@@ -811,20 +977,113 @@ class RedPitaya:
             restartserver=self.restartserver,
         )
         self.makemodules()
+        self._validate_fpga_profile()
         self.logger.debug("Client started successfully. ")
 
     def startdummyclient(self):
-        self.client = redpitaya_client.DummyClient()
+        self.client = redpitaya_client.DummyClient(self.fpga_profile)
         self.makemodules()
+        self._validate_fpga_profile()
 
     def makemodule(self, name, cls):
         module = cls(self, name)
+        for attribute, value in self.fpga_profile.module_attributes(cls.__name__).items():
+            setattr(module, attribute, value)
+        if cls.__name__ == "Pid" and "pid_derivative" in self.fpga_profile.capabilities:
+            derivative_attributes = ["d", "derivative_filter_ratio"]
+            for attribute_list_name in ("_setup_attributes", "_gui_attributes"):
+                attributes = list(getattr(module, attribute_list_name))
+                insertion_index = attributes.index("i") + 1
+                attributes[insertion_index:insertion_index] = derivative_attributes
+                setattr(module, attribute_list_name, attributes)
+        if cls.__name__ == "Pid" and "pid_external_pause" in self.fpga_profile.capabilities:
+            pause_attributes = ["pause_source", "pause_pin"]
+            for attribute_list_name in ("_setup_attributes", "_gui_attributes"):
+                attributes = list(getattr(module, attribute_list_name))
+                insertion_index = attributes.index("paused") + 1
+                attributes[insertion_index:insertion_index] = pause_attributes
+                setattr(module, attribute_list_name, attributes)
+        if cls.__name__ == "Iq" and "iq_vco" in self.fpga_profile.capabilities:
+            # Configure routing and scale before enabling the feedback path.
+            vco_attributes = ["vco_input", "vco_range", "vco_on"]
+            for attribute_list_name in ("_setup_attributes", "_gui_attributes"):
+                attributes = list(getattr(module, attribute_list_name))
+                insertion_index = attributes.index("frequency") + 1
+                attributes[insertion_index:insertion_index] = vco_attributes
+                setattr(module, attribute_list_name, attributes)
+        if cls.__name__ == "Iq":
+            # Register value 2 is the integrated CORDIC phase only for the
+            # named IQs. Configure every instance explicitly because the
+            # SelectRegister also caches its most recently assigned defaults.
+            phase_detector_name = (
+                "cordic"
+                if name
+                in self.fpga_profile.hardware.get("iq_cordic_modules", [])
+                else "pfd"
+            )
+            cls.output_signal.change_options(
+                module,
+                OrderedDict(
+                    [
+                        ("quadrature", 0),
+                        ("output_direct", 1),
+                        (phase_detector_name, 2),
+                        ("off", 3),
+                        ("quadrature_hf", 4),
+                    ]
+                ),
+            )
         setattr(self, name, module)
         self.modules[name] = module
 
+    def _validate_fpga_profile(self):
+        """Reject a Python profile that does not match the loaded register map."""
+        expected = self.fpga_profile.hardware
+        observed = {}
+        if hasattr(self, "iir"):
+            observed.update(
+                iir_bits=self.iir._IIRBITS,
+                iir_shift=self.iir._IIRSHIFT,
+                iir_stages=self.iir._IIRSTAGES,
+            )
+        if hasattr(self, "pid0"):
+            observed["pid_input_filter_stages"] = self.pid0._read(0x220)
+            if "pid_derivative" in expected:
+                observed["pid_derivative"] = self.pid0._read(0x210)
+        if "iq_cordic_abi" in expected:
+            cordic_modules = expected.get("iq_cordic_modules", [])
+            cordic_abis = [
+                getattr(self, name).cordic_abi_version for name in cordic_modules
+            ]
+            observed["iq_cordic_abi"] = cordic_abis[0] if cordic_abis else 0
+            if any(abi != observed["iq_cordic_abi"] for abi in cordic_abis[1:]):
+                raise RuntimeError(
+                    "Loaded FPGA exposes inconsistent integrated CORDIC ABI signatures: "
+                    f"{cordic_abis}"
+                )
+        if hasattr(self, "cordic") and "cordic_abi" in expected:
+            observed["cordic_abi"] = self.cordic.abi_version
+        if hasattr(self, "arithmetic") and "arithmetic_abi" in expected:
+            observed["arithmetic_abi"] = self.arithmetic.abi_version
+        if hasattr(self, "iq0") and "iq_vco_abi" in expected:
+            observed["iq_vco_abi"] = self.iq0.vco_abi_version
+        mismatches = {
+            key: (expected[key], observed[key])
+            for key in expected
+            if key in observed and expected[key] != observed[key]
+        }
+        if mismatches:
+            details = ", ".join(
+                f"{key}: expected {values[0]}, read {values[1]}"
+                for key, values in mismatches.items()
+            )
+            raise RuntimeError(
+                f"Loaded FPGA does not match profile {self.fpga_profile.id!r}: {details}"
+            )
+
     def makemodules(self):
         """
-        Automatically generates modules from the list RedPitaya.cls_modules
+        Automatically generate modules declared by the selected FPGA profile.
         """
         names = get_unique_name_list_from_class_list(self.cls_modules)
         for cls, name in zip(self.cls_modules, names):

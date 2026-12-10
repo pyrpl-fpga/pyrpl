@@ -36,6 +36,11 @@ The following attributes can be manipulated by the SpectrumAnalyzer widget:
 * :attr:`~pyrpl.software_modules.spectrum_analyzer.SpectrumAnalyzer.window`:
   The type of window used for the Fourier transform. See
   scipy.signal.get_window for a list of available options.
+* :attr:`~pyrpl.software_modules.spectrum_analyzer.SpectrumAnalyzer.correct_decimation`:
+  Whether to correct the spectrum for the scope's decimation filter (on by
+  default). Switch it off for broadband noise that extends beyond the
+  Nyquist frequency: the correction then makes the noise rise towards the
+  top of the band.
 * :attr:`~pyrpl.software_modules.spectrum_analyzer.SpectrumAnalyzer.acbandwidth`
   *(only available with* :code:`baseband=False` *)*: The cut-off frequency of
   the high-pass filter before frequency-shifting (=demodulation) of the input
@@ -106,7 +111,7 @@ class OtherAttributesWidget(QtWidgets.QWidget):
 
         self.v_layout1 = QtWidgets.QVBoxLayout()
         self.h_layout.addLayout(self.v_layout1)
-        for name in ["baseband", "acbandwidth"]:
+        for name in ["baseband", "acbandwidth", "correct_decimation"]:
             widget = aws[name]
             specan_widget.attribute_layout.removeWidget(widget)
             self.v_layout1.addWidget(widget)
@@ -225,18 +230,15 @@ class SpecAnWidget(AcquisitionModuleWidget):
     def display_curve(self, datas):
         if datas is None:
             return
-        x, y = datas
-
-        np.array((datas[0], datas[1][1]))
-        self.win2._set_widget_value(datas)
-
         self.last_data = datas
         freqs = datas[0]
 
         def to_units(x):
             return self.module.data_to_display_unit(x, self.module.attributes_last_run["rbw"])
 
-        if not self.module.baseband:  # iq mode, only 1 curve to display
+        # use the mode of the data, not the current one: after switching
+        # between iq and baseband mode, unit_changed() redraws older data
+        if np.ndim(datas[1]) == 1:  # iq mode, only 1 curve to display
             self.win2._set_widget_value((freqs, datas[1]), transform_magnitude=to_units)
         else:  # baseband mode: data is (spec1, spec2, real(cross), imag(cross))
             spec1, spec2, cross_r, cross_i = datas[1]
