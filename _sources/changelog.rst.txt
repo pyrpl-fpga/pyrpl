@@ -1,0 +1,211 @@
+Releases
+********
+
+Unreleased
+==========
+
+FPGA
+
+- add FPGA profiles: alternative FPGA images selected with
+  ``Pyrpl(fpga_profile=...)`` (``default``, ``legacy``, ``no_iir``, ``iir32``,
+  ``cordic``, ``cordic_vco``, ``arithmetic``, ``pid_derivative``), each
+  described by a manifest of its modules, capabilities, register constants and
+  delays; ``reloadfpga="auto"`` also reloads when another profile is loaded
+  (see :doc:`user_guide/fpga_profiles`)
+- the ``default`` profile meets all timing constraints: 24-bit IIR filter with
+  8 biquads, pipelined IQ, PID, IIR and PWM blocks (their extra delays are
+  taken into account by the transfer functions), no PID input filters
+- add an external sample-and-hold of the PIDs, driven by an expansion pin
+  (``pause_source``, ``pause_pin``, ``default`` profile)
+- add an external trigger of the IQ oscillators, to start the oscillators of
+  several boards on the same edge (``trigger_source``, ``trigger_pin``); see
+  :doc:`user_guide/board_synchronization`
+- add a CORDIC phase detector, standalone and integrated in IQ0 and IQ1, with
+  its widget (``cordic`` and ``cordic_vco`` profiles)
+- add voltage-controlled oscillators to the IQ modules (``vco_input``,
+  ``vco_range``, ``vco_on``, ``cordic_vco`` profile)
+- add a two-input arithmetic module: polynomial, product and ratio, with its
+  widget (``arithmetic`` profile)
+- add a band-limited PID derivative (``pid_derivative`` and ``arithmetic``
+  profiles)
+
+Software
+
+- add a read-only SCPI server for external acquisition programs, and the
+  ``SignalPlotter`` software module that records DSP signals over long periods
+  through it (see :doc:`user_guide/scpi_server`)
+- monitor server: it maps the FPGA registers once at start-up instead of at
+  every request, survives partial transfers, and no longer reads past its
+  mapping when a read crosses a 128 kB boundary; the protocol is unchanged
+- the hard-float monitor server is linked statically, so that a single binary
+  runs on every Red Pitaya OS version; PyRPL installs it first, and replaces
+  the server of a board whenever it differs from the packaged one, so that
+  server updates are deployed automatically; ``make`` (or
+  ``make_monitor_server.bat`` on Windows) builds it with Vitis 2024.2
+- the client of the monitor server sends each request completely (a write of
+  the ASG table, 64 kB, could be cut on some networks) and receives complete
+  answers; a connection closed by the server is reported instead of blocking
+  (issue #343)
+- the first connection to a new board creates the PyRPL directory
+  (``/opt/pyrpl``) reliably before installing the FPGA image and the server
+- lockbox: the settings are saved per lockbox class and restored when coming
+  back to a class; changing the class disconnects the PIDs, IQs and DSP inputs
+  of the previous one; an output reserves its PID only when it is first used
+  (sweep, lock or offset); changes of the final stage apply while locked; the
+  gain optimizer works again; ``FPAnalogPdh`` and ``FPTilt`` report the lock
+  state correctly
+- lockbox: an output also resets the pause and differential settings of the
+  PID it reserves (``paused``, ``pause_gains``, ``differential_mode_enabled``,
+  ``pause_source``); left by a previous user of the PID, they prevented the
+  lock
+- lockbox: ``lock(timeout=...)`` stops the lock sequence and returns False
+  when the timeout expires; ``lock(setpoint=..., gain_factor=...)`` and
+  ``lock_async(...)`` set these attributes of the final stage (they were
+  ignored); the ``FabryPerot`` setpoint unit ``rel_reflection``, which was not
+  implemented, is removed
+- lockbox in notebooks: ``lock()``, ``sleep_while_locked()`` and
+  ``Stage.execute()`` work (they raised an error); ``sleep_while_locked()``
+  also returns False when the lockbox is unlocked or relocked during the
+  sleep; add ``sleep_while_locked_async()``
+- curve viewer: "save params" saves the edited parameters of the curve
+- network analyzer: the example of its documentation works (issue #435)
+- spectrum analyzer: the decimation filter correction can be switched off
+  (``correct_decimation``) for broadband noise; the rbw is saved with the
+  curves; the ``Vrms/sqrt(Hz)`` unit is fixed
+- the spectrum analyzer borrows iq2 from the network analyzer while the latter
+  is stopped, instead of sharing it; the network analyzer switches its
+  excitation off when paused or stopped
+- select properties accept their options given as strings
+- ``module.<name>_options`` (e.g. ``pid0.input_options``) lists the current
+  options of every multiple-choice and filter setting: it exists from the
+  start and follows the changes of the options (e.g. the lockbox signals),
+  instead of a copy made at the first access of the setting
+- curves: deleting a curve that has a parent works; listing the curve ids no
+  longer loads every curve
+- notebooks work with ipykernel 7: in a notebook, PyRPL processes the Qt
+  events itself instead of enabling ``%gui qt``, which can stop ipykernel 7
+  kernels on Windows when cells are run one after the other; ipykernel is no
+  longer limited to versions before 6.30
+- support Python 3.14 and 3.15; require Python 3.9 or later (3.9 is no
+  longer tested by the continuous integration)
+
+Tests
+
+- split the tests into tests without hardware and hardware tests (markers
+  ``hardware`` and ``simulation``); continuous integration runs the hardware
+  tests on every FPGA profile but ``legacy``
+- tests declare the FPGA capabilities they need with
+  ``@pytest.mark.requires_fpga``
+- each hardware test must leave the analog outputs off
+- test the lockbox on a Fabry-Perot cavity simulated with the IQ modules
+  (``cordic_vco`` profile)
+- test the lockbox on the board in a Jupyter kernel
+  (``pyrpl/test_ipython_notebook/test_lockbox.ipynb``, run by the hardware
+  job of the ``default`` profile)
+- test the client of the monitor server against a fake server that splits
+  its answers; run the example of the network analyzer documentation on the
+  board
+- the lockbox tests (``test_lockbox.py`` and the notebook) write every setting
+  of the PID used as the plant, instead of relying on the registers left by
+  the previous tests
+- ``test_validate_and_normalize.py`` restores the settings of every module
+  after scrambling them, and passes when run alone (the IIR gain was outside
+  the coefficient range without poles and zeros)
+- continuous integration: a new push to a pull request cancels the run of the
+  previous commit; the hardware jobs of two runs no longer cancel each other
+- the coverage includes the Jupyter kernels of the notebook tests and the
+  lockbox notebook; the coverage is uploaded to Codecov even when a test
+  fails
+- test the installation logic of the monitor server; add a script that
+  compares the speed of two monitor server binaries on a board
+  (``pyrpl/monitor_server/benchmark_monitor_server.py``)
+
+Documentation
+
+- the documentation workflow has a job that uploads the HTML documentation to
+  Read the Docs (direct upload): ``latest`` from the main branch, ``stable``
+  and the version of each published release; it is commented out until Read
+  the Docs enables direct upload for the project
+
+Version 0.9.9.2 (November 6, 2026)
+==================================
+
+- the GUI shows frequencies and times in engineering units (Hz, kHz, MHz,
+  µs, ms, s)
+- the network analyzer plots the magnitude in dB or in volts
+- the acquisition modules have an "Export..." button that writes the data to
+  a CSV file, and show what "Save curve" saved
+- enable the high-DPI scaling of Qt 5, so that windows are drawn correctly on
+  screens with different scalings
+- spectrum analyzer: fix the crash in IQ mode with NumPy 1.24 or later, the
+  name of the curves saved in IQ mode, the plot when no curve is selected, and
+  the redraw after a change of mode
+- fix the computation of the IIR filter coefficients
+- the asynchronous acquisitions work with Python 3.14, in scripts, IPython and
+  notebooks
+- lockbox: the Calibrate button is disabled during a calibration
+- fix the name of the FPGA image file on Red Pitaya OS 2.0
+
+Version 0.9.9.1 (August 6, 2026)
+=================================
+
+- include dynamically imported lockbox models in PyInstaller executables
+- prevent frozen-app import failures from being obscured by an invalid fallback
+  import
+- make PyQt5 selection deterministic when other Qt bindings are installed in
+  the build environment
+- smoke-test the Windows executable before publishing a binary release
+
+Version 0.9.9.0 (August 5, 2026)
+=================================
+
+- add compatibility with Red Pitaya OS 3, including FPGA overlay loading and
+  automatic installation of the compatible hard-float monitor server
+- improve Red Pitaya OS-version detection and command-output parsing
+- disable Nagle's algorithm for monitor-server requests to avoid delayed small
+  register transactions, especially on Windows
+- allow lockbox inputs and outputs to be added and removed dynamically and
+  persist their selected signal classes
+- make lockbox widgets robust to unconfigured inputs and Qt tab initialization,
+  and isolate lockbox/PID state between tests
+- keep constant scope traces visible when they coincide with a grid line
+- modernize imports and formatting and update the test suite for Python 3.13
+
+Version 0.9.8.0
+===============
+
+- add compatibility with Red Pitaya Gen 2
+- add smarter ``reloadfpga="auto"`` startup behavior, reloading the FPGA image
+  only when the PyRPL bitfile is not already loaded
+- improve and modernize the documentation
+- improve SSH connection handling
+- support Python through version 3.13; Python 3.14 is not yet supported because
+  of changes to ``asyncio``
+- modernize continuous integration and testing; remote hardware tests can
+  remain sensitive to network latency between GitHub-hosted runners and the
+  Red Pitaya
+
+Version 0.9.5.0
+===============
+
+- merges the "0.9.3-develop" branch with accumulated upgrades from over 2 years
+- last version to support Python 2.7 (though not running tests anymore)
+- tested on Python 3.6 and 3.7
+- significant improvements to IIR filter module
+
+Version 0.9.4.0
+===============
+
+- smoother transitions of output voltages during lockbox stage transitions
+- extend automatic Red Pitaya discovery to multiple network adapters and
+  STEMlab OS 0.98
+- improve the documentation hosted on `pyrpl.org <https://www.pyrpl.org>`_ and
+  provide a `video tutorial <https://www.youtube.com/watch?v=WnFkz1adhgs>`_
+- automatically generate Windows, Linux, and macOS binaries for releases and
+  publish them on `SourceForge <https://sourceforge.net/projects/pyrpl/files/>`_
+
+Version 0.9.3.x and earlier
+===========================
+
+There are no release notes for PyRPL versions prior to version 0.9.4.0.
+
