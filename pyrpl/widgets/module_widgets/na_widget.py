@@ -17,6 +17,10 @@ output selected in :code:`output_direct`.
   frequency is recorded as a function of time.
 * :attr:`~pyrpl.software_modules.network_analyzer.NetworkAnalyzer.points`
   defines the number of frequency points in the recorded transfer function.
+  It is limited so that the frequency step stays at least the resolution of
+  the frequency register (125 MHz / 2**32, about 0.029 Hz). When this limit
+  is below 100 000 points, the label shows it, e.g. "points (max 688)" for a
+  20 Hz span.
 * :attr:`~pyrpl.software_modules.network_analyzer.NetworkAnalyzer.rbw` is
   the cutoff frequency of the low-pass filter after demodulation. Furthermore,
   the time :math:`\tau` spent to record each point is
@@ -44,6 +48,7 @@ import numpy as np
 import pyqtgraph as pg
 from qtpy import QtCore, QtWidgets
 
+from ..spinbox import NumberSpinBox
 from .acquisition_module_widget import AcquisitionModuleWidget
 
 
@@ -55,6 +60,10 @@ class NaWidget(AcquisitionModuleWidget):
     starting_update_rate = 0.2  # this would be a good idea to change this number dynamically when
     # the curve becomes more and more expensive to display.
     CHUNK_SIZE = 500
+    # the label of points shows the maximum number of points (set by the
+    # frequency resolution) when it is below this value: larger limits are
+    # never reached in practice
+    SHOW_POINTS_LIMIT_BELOW = 100_000
 
     def init_gui(self):
         """
@@ -153,6 +162,29 @@ class NaWidget(AcquisitionModuleWidget):
         # self.button_layout.setStretchFactor(self.button_stop, 1)
         # self.button_layout.setStretchFactor(self.button_save, 1)
         self.x_log_toggled()  # Set the axis in logscale if it has to be
+        self.update_points_maximum()
+
+    def update_points_maximum(self):
+        """
+        Limits the points spinbox to module.max_points, so that the frequency
+        step cannot be finer than the resolution of the frequency register,
+        and shows the limit next to the label.
+        """
+        widget = self.attribute_widgets["points"]
+        max_points = self.module.max_points
+        # NumberSpinBox.setMaximum, because IntSpinBox.setMaximum also resizes
+        # the box to the number of digits of the maximum
+        NumberSpinBox.setMaximum(widget.widget, max_points)
+        if hasattr(widget, "label"):
+            show = max_points < self.SHOW_POINTS_LIMIT_BELOW
+            widget.label.setText(f"points (max {max_points})" if show else "points")
+        tooltip = self.module.__class__.points.__doc__
+        if not self.module.is_zero_span():
+            tooltip += (
+                f"\nWith this span, at most {max_points} points: the frequency "
+                f"step must stay above {self.module.frequency_resolution:.4f} Hz."
+            )
+        widget.setToolTip(tooltip)
 
     def autoscale(self):
         """
@@ -160,23 +192,36 @@ class NaWidget(AcquisitionModuleWidget):
         self.plot_item.setLogMode(x=log_mod, y=None) # this seems also needed
         self.plot_item_phase.setLogMode(x=log_mod, y=None)
         """
-        self.plot_item.setRange(xRange=[self.module.start_freq, self.module.stop_freq])
-        self.plot_item_phase.setRange(xRange=[self.module.start_freq, self.module.stop_freq])
+        xrange = sorted([self.module.start_freq, self.module.stop_freq])
+        if self.module.is_zero_span():
+            # x is the time since the first point: let it follow the data
+            self.plot_item.enableAutoRange(axis="x")
+        else:
+            if self.module.logscale:  # the view works in log10(x) in log mode
+                xrange = list(np.log10(xrange))
+            self.plot_item.setXRange(*xrange)  # phase plot is x-linked
+        # y may have been fixed by zooming: follow the new data
+        self.plot_item.enableAutoRange(axis="y")
+        self.plot_item_phase.enableAutoRange(axis="y")
 
     def clear_curve(self):
         """
-        Clear all chunks
+        Removes the curve of the previous run, at the start of a new run, and
+        rescales the axes to the new frequency span.
         """
         self.update_period = self.starting_update_rate  # let's assume update of curve takes 50 ms
-        while True:
-            try:
-                chunk = self.chunks.pop()
-                chunk_phase = self.chunks_phase.pop()
-                chunk.clear()
-                chunk_phase.clear()
-            except IndexError:
-                break
+        for chunk in self.chunks:
+            self.plot_item.removeItem(chunk)
+        for chunk_phase in self.chunks_phase:
+            self.plot_item_phase.removeItem(chunk_phase)
+        self.chunks = []
+        self.chunks_phase = []
+        self.last_updated_point = 0
+        self.last_updated_time = 0
+        self.arrow.setVisible(False)
+        self.arrow_phase.setVisible(False)
         self.label_benchmark.setText("")
+        self.autoscale()
 
     def x_log_toggled(self):
         """
@@ -264,6 +309,8 @@ class NaWidget(AcquisitionModuleWidget):
             self.update_running_buttons()
         if name == "display_unit":
             self.display_unit_changed()
+        if name in ("start_freq", "stop_freq", "logscale"):
+            self.update_points_maximum()
 
     def update_chunk(self, chunk_index):
         """
