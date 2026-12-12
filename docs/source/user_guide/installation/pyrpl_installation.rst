@@ -71,3 +71,18 @@ environment, then install PyRPL and its dependencies from PyPI::
     python -m pip install "pyrpl[qt-pyqt5]"
 
 A separate conda package is not required.
+
+
+Optional dark theme
+===================
+
+Set the environment variable ``PYRPL_THEME`` to ``dark`` before starting PyRPL.
+For example, in a POSIX shell, run::
+
+    PYRPL_THEME=dark python -m pyrpl your_configuration_name
+
+Leave the variable unset to use the standard appearance. The dark style
+applies to the main window and its dock panels. It preserves the system font
+size and leaves the application-wide Qt palette unchanged. Standalone dialogs
+can retain the native appearance. A switch with the thumb in the middle means
+``ignore`` for a three-state control.
