@@ -2,17 +2,10 @@
 The basic functionality of all module widgets are inherited from the base
 class :class:`.ModuleWidget`.
 
-A module widget is delimited by a dashed-line (a QGroupBox). The following
-menu is available on the top part of each ModuleWidget, directly behind the
-name of the module (e.g. :code:`pid0`, :code:`pid1`, ...). Right click on
-the item (e.g. :code:`.:Load:.`, :code:`.:Save:.`, ...) to access the associated
-submenu:
-
-* :code:`.:Load:.` Loads the state of the module from a list of previously saved states.
-* :code:`.:Save:.` Saves the current state under a given state name.
-* :code:`.:Erase:.` Erases one of the previously saved states.
-* :code:`.:Edit:.` Opens a text window to edit the yml code of a state.
-* :code:`.:Hide/Show:.` Hides or shows the content of the module widget.
+Open **States** in the module header to load, save, erase or edit states.
+Right-clicking the panel opens the same menu. Use the arrow next to the module
+name to hide or show its controls. Neither collapsing nor expanding a module
+changes its settings.
 
 Inside the module widget, different attribute values can be manipulated using
 the shown sub-widgets (e.g. :code:`input`, :code:`setpoint`, :code:`max_voltage`, ...). The
@@ -49,125 +42,106 @@ from qtpy import QtCore, QtWidgets
 from ..yml_editor import YmlEditor
 
 
-class MyMenuLabel(QtWidgets.QLabel):
-    """
-    A label on top of the menu widget that is able to display save or load menu.
-    """
+class ModuleStateMenu(QtWidgets.QMenu):
+    """Keep a stable set of submenus and refresh the saved names on each open."""
 
-    def __init__(self, module_widget):
-        self.module_widget = module_widget
-        self.module = module_widget.module
-        super().__init__(self.text, module_widget)
+    def __init__(self, panel):
+        super().__init__("States", panel)
+        self.panel = panel
+        self.module = panel.module
+        self.load = self.addMenu("Load")
+        self.save = self.addMenu("Save")
+        self.erase = self.addMenu("Erase")
+        self.edit = self.addMenu("Edit")
+        self.aboutToShow.connect(self.repopulate)
 
-    def get_menu(self):
-        menu = QtWidgets.QMenu(self)
-        self.actions = []
-        for state in self.module.states:
-            action = QtWidgets.QAction(state, self)
-            self.actions.append(action)
-            action.triggered.connect(functools.partial(self.func, state))
-            menu.addAction(action)
-        return menu
+    def repopulate(self):
+        names = list(self.module.states)
+        for menu in (self.load, self.save, self.erase, self.edit):
+            menu.clear()
+        self.load.setEnabled(bool(names))
+        self.erase.setEnabled(bool(names))
+        self.save.addAction("New state...").triggered.connect(self.save_new_state)
+        self.edit.addAction("Current settings").triggered.connect(self.edit_current)
+        if names:
+            self.save.addSeparator()
+            self.edit.addSeparator()
+        for menu, command in (
+            (self.load, self.module.load_state),
+            (self.save, self.module.save_state),
+            (self.erase, self.module.erase_state),
+            (self.edit, self.edit_state),
+        ):
+            for name in names:
+                action = menu.addAction(name.replace("&", "&&"))
+                action.triggered.connect(functools.partial(self._invoke, command, name))
 
-    def contextMenuEvent(self, event):
-        menu = self.get_menu()
-        if menu is not None:
-            menu.exec_(event.globalPos())
+    @staticmethod
+    def _invoke(command, name, checked=False):
+        # QAction may supply a checked argument on some bindings.
+        command(name)
 
-
-class LoadLabel(MyMenuLabel):
-    """
-    "Load" label
-    """
-
-    text = " .:Load:. "
-
-    def func(self, state):
-        self.module.load_state(state)
-
-
-class SaveLabel(MyMenuLabel):
-    """
-    "Save" label
-    """
-
-    text = " .:Save:. "
-
-    def __init__(self, module_widget):
-        super().__init__(module_widget)
-
-    def func(self, state):
-        self.module.save_state(state)
-
-    def get_menu(self):
-        menu = super().get_menu()
-        action_new = QtWidgets.QAction("<New...>", self)
-        action_new.triggered.connect(self.new_state)
-        menu.addAction(action_new)
-        return menu
-
-    def new_state(self):
-        state, accept = QtWidgets.QInputDialog.getText(
-            self, f"Save {self.module.name} state", "Enter new state name:"
+    def save_new_state(self):
+        name, accepted = QtWidgets.QInputDialog.getText(
+            self.panel, f"Save {self.module.name} state", "Enter new state name:"
         )
-        state = str(state)
-        if accept:
-            if state in self.module.states:
-                raise ValueError(f"State {state} of module {self.module.name} already exists!")
-            self.module.save_state(state)
+        if not accepted or not name.strip():
+            return
+        if name in self.module.states:
+            QtWidgets.QMessageBox.warning(self.panel, "Save state", "That name already exists.")
+            return
+        self.module.save_state(name)
 
+    def edit_current(self):
+        self.edit_state(None)
 
-class EraseLabel(MyMenuLabel):
-    """
-    "Erase" label
-    """
-
-    text = " .:Erase:. "
-
-    def func(self, state):
-        self.module.erase_state(state)
-
-
-class EditLabel(MyMenuLabel):
-    """
-    "Edit" label
-    """
-
-    text = " .:Edit:. "
-
-    def func(self, state):
-        editor = YmlEditor(self.module, state)
-        self.module_widget.yml_editors[str(self.module.name) + "__" + str(state)] = editor
+    def edit_state(self, name):
+        editor = YmlEditor(self.module, name)
+        self.panel.yml_editors[f"{self.module.name}__{name}"] = editor
         editor.show()
 
-    def get_menu(self):
-        menu = super().get_menu()
-        action_current = QtWidgets.QAction("<Current>", self)
-        action_current.triggered.connect(functools.partial(self.func, None))
-        others = menu.actions()
-        if len(others) > 0:
-            other = others[0]
-            menu.insertAction(other, action_current)
+
+class ModuleTitleBar(QtWidgets.QWidget):
+    """Lay out the name, collapse control and state menu at the current font size."""
+
+    def __init__(self, panel):
+        super().__init__(panel)
+        self.panel = panel
+        self.collapse_button = QtWidgets.QToolButton(self)
+        self.collapse_button.setCheckable(True)
+        self.collapse_button.setAutoRaise(True)
+        self.collapse_button.setArrowType(QtCore.Qt.DownArrow)
+        self.collapse_button.setToolTip("Hide module controls")
+        self.collapse_button.setAccessibleName("Collapse module")
+        self.collapse_button.toggled.connect(self.set_collapsed)
+        self.title_label = QtWidgets.QLabel(self)
+        self.title_label.setObjectName("module_title")
+        self.state_menu = ModuleStateMenu(panel)
+        self.states_button = QtWidgets.QToolButton(self)
+        self.states_button.setText("States")
+        self.states_button.setToolTip("Load, save, erase or edit module settings")
+        self.states_button.setPopupMode(QtWidgets.QToolButton.InstantPopup)
+        self.states_button.setMenu(self.state_menu)
+        self.states_button.setAutoRaise(True)
+        layout = QtWidgets.QHBoxLayout(self)
+        layout.setContentsMargins(2, 0, 2, 0)
+        layout.setSpacing(2)
+        layout.addWidget(self.collapse_button)
+        layout.addWidget(self.title_label)
+        layout.addWidget(self.states_button)
+        layout.addStretch(1)
+
+    def set_collapsed(self, collapsed):
+        if collapsed:
+            self.panel.hide_widget()
+            self.collapse_button.setArrowType(QtCore.Qt.RightArrow)
+            self.collapse_button.setToolTip("Show module controls")
+            self.collapse_button.setAccessibleName("Expand module")
         else:
-            menu.addAction(action_current)  # will append the action at the end
-        return menu
-
-
-class HideShowLabel(MyMenuLabel):
-    """
-    "Hide/Show" label
-    """
-
-    text = " .:Hide/Show:. "
-
-    def get_menu(self):
-        if hasattr(self, "hidden") and self.hidden:
-            self.module_widget.show_widget()
-            self.hidden = False
-        else:
-            self.module_widget.hide_widget()
-            self.hidden = True
-        return None
+            self.panel.show_widget()
+            self.collapse_button.setArrowType(QtCore.Qt.DownArrow)
+            self.collapse_button.setToolTip("Hide module controls")
+            self.collapse_button.setAccessibleName("Collapse module")
 
 
 class ReducedModuleWidget(QtWidgets.QGroupBox):
@@ -334,46 +308,17 @@ class ModuleWidget(ReducedModuleWidget):
     """
 
     def set_title(self, title):
-        title = str(title)
-        if hasattr(self, "title_label"):  # ModuleManagerWidgets don't have a title_label
-            self.title_label.setText(title)
-            self.title_label.adjustSize()
-            self.title_label.move(*self.title_pos)
-            self.load_label.move(self.title_label.width() + self.title_pos[0], self.title_pos[1])
-            self.save_label.move(
-                self.load_label.width() + self.load_label.pos().x(), self.title_pos[1]
-            )
-            self.erase_label.move(
-                self.save_label.width() + self.save_label.pos().x(), self.title_pos[1]
-            )
-            self.edit_label.move(
-                self.erase_label.width() + self.erase_label.pos().x(), self.title_pos[1]
-            )
-            self.hideshow_label.move(
-                self.edit_label.width() + self.edit_label.pos().x(), self.title_pos[1]
-            )
+        if hasattr(self, "title_label"):  # Manager widgets have no title bar.
+            self.title_label.setText(str(title))
 
     def create_title_bar(self):
-        self.title_label = QtWidgets.QLabel("yo", parent=self)
-        # title should be at the top-left corner of the widget
-        self.load_label = LoadLabel(self)
-        self.load_label.adjustSize()
+        self.title_bar = ModuleTitleBar(self)
+        self.title_label = self.title_bar.title_label
+        self.layout().setMenuBar(self.title_bar)
+        self.layout().setContentsMargins(0, 0, 0, 0)
 
-        self.save_label = SaveLabel(self)
-        self.save_label.adjustSize()
-
-        self.erase_label = EraseLabel(self)
-        self.erase_label.adjustSize()
-
-        self.edit_label = EditLabel(self)
-        self.edit_label.adjustSize()
-
-        self.hideshow_label = HideShowLabel(self)
-        self.hideshow_label.adjustSize()
-
-        # self.setStyleSheet("ModuleWidget{border: 1px dashed gray;color: black;}")
-        self.setStyleSheet(
-            "ModuleWidget{margin: 0.1em; margin-top:0.6em; border: 1 dotted gray;border-radius:5}"
-        )
-        # margin-top large enough for border to be in the middle of title
-        self.layout().setContentsMargins(0, 5, 0, 0)
+    def contextMenuEvent(self, event):
+        if hasattr(self, "title_bar"):
+            self.title_bar.state_menu.exec_(event.globalPos())
+        else:
+            super().contextMenuEvent(event)
