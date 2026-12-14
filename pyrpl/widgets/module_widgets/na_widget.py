@@ -146,8 +146,11 @@ class NaWidget(AcquisitionModuleWidget):
         self.arrow.setVisible(False)
         self.arrow_phase = pg.ArrowItem()
         self.arrow_phase.setVisible(False)
-        self.plot_item.addItem(self.arrow)
-        self.plot_item_phase.addItem(self.arrow_phase)
+        # the arrows mark the current point: they must not set the y range
+        # (after a change of display_unit, the curve would be squashed)
+        self.plot_item.addItem(self.arrow, ignoreBounds=True)
+        self.plot_item_phase.addItem(self.arrow_phase, ignoreBounds=True)
+        self._arrow_index = 0  # point marked by the arrows
         self.last_updated_point = 0
         self.last_updated_time = 0
         # self.display_state(self.module.running_state)
@@ -277,6 +280,7 @@ class NaWidget(AcquisitionModuleWidget):
             freq = self.module.data_x[cur]
             xpos = np.log10(freq) if logscale else freq
             if cur > 0:
+                self._arrow_index = cur
                 self.arrow.setPos(xpos, self._magnitude(self.module.data_avg[cur], cur))
                 self.arrow.setVisible(visible)
                 self.arrow_phase.setPos(xpos, self._phase(self.module.data_avg[cur]))
@@ -293,10 +297,14 @@ class NaWidget(AcquisitionModuleWidget):
             self.plot_item.setTitle("Magnitude (dB)")
 
     def display_unit_changed(self):
-        """redraws the magnitude in the new unit"""
+        """redraws the magnitude, and moves the arrow, in the new unit"""
         self.update_magnitude_title()
         for chunk_index in range(len(self.chunks)):
             self.update_chunk(chunk_index)
+        data = getattr(self.module, "data_avg", None)  # None before the first run
+        index = self._arrow_index
+        if data is not None and index < len(data):
+            self.arrow.setPos(self.arrow.pos().x(), self._magnitude(data[index], index))
         self.plot_item.enableAutoRange(axis="y")
 
     def _phase(self, data):
