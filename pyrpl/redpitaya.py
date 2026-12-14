@@ -474,20 +474,32 @@ class RedPitaya:
                 return
         raise OSError(f"Could not upload {source!r} to {destination!r}") from last_error
 
+    # Files that contain the Red Pitaya OS version, in order of preference:
+    # /root/.version on recent OS versions; older ones only have the banner of
+    # the ecosystem, e.g. "Red Pitaya GNU/Linux/Ecosystem version 0.92-378" in
+    # /opt/version.txt on OS 0.92 (Buildroot), where /opt is the SD card.
+    _os_version_files = ("/root/.version", "/opt/redpitaya/version.txt", "/opt/version.txt")
+
     def get_os_version(self):
         self.ssh.ask()  # clear buffer
-        result = self.ssh.ask("cat /root/.version")
-        self.logger.debug(f"cat /root/.version: {result}")
-
-        # Interactive SSH output can contain CRLF, LF, prompts and invisible
-        # terminal control bytes on the same line. The command and prompt do
-        # not contain a dotted numeric token, so extract that token directly.
-        match = re.search(r"(?<![\d.])(\d+(?:\.\d+)+)(?![\d.])", result)
-        if match is None:
-            self.logger.warning(f"Could not parse OS version from response: {result}")
-            version = "unknown"
+        version = "unknown"
+        for path in self._os_version_files:
+            result = self.ssh.ask(f"cat {path}")
+            self.logger.debug(f"cat {path}: {result}")
+            # Interactive SSH output can contain CRLF, LF, prompts and
+            # invisible terminal control bytes on the same line. The commands
+            # and prompts do not contain a dotted numeric token, so extract
+            # that token directly.
+            match = re.search(r"(?<![\d.])(\d+(?:\.\d+)+)(?![\d.])", result)
+            if match is not None:
+                version = match.group(1)
+                break
         else:
-            version = match.group(1)
+            self.logger.warning(
+                "Could not find the Red Pitaya OS version in %s. PyRPL assumes an "
+                "OS older than 2.0.",
+                ", ".join(self._os_version_files),
+            )
         self.logger.debug("OS version: %s", version)
         self.os_version = version
 

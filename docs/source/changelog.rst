@@ -76,6 +76,12 @@ Software
   is stopped, instead of sharing it; the network analyzer switches its
   excitation off when paused or stopped
 - select properties accept their options given as strings
+- the version of older Red Pitaya OS versions is detected (e.g. 0.92, which
+  has no ``/root/.version``) instead of logging a warning
+- PWM: the outputs are switched off again when PyRPL connects (without
+  overwriting their saved settings), so reading ``pwm0.input`` no longer
+  connects the PWM to ``in1``; the "no pyrpl instance" warnings are gone, and
+  ``p.rp.restart()`` no longer fails with "'Pyrpl' object is not callable"
 - ``module.<name>_options`` (e.g. ``pid0.input_options``) lists the current
   options of every multiple-choice and filter setting: it exists from the
   start and follows the changes of the options (e.g. the lockbox signals),
@@ -116,6 +122,8 @@ Tests
 - the coverage includes the Jupyter kernels of the notebook tests and the
   lockbox notebook; the coverage is uploaded to Codecov even when a test
   fails
+- test the OS version detection and the start-up of the PWM outputs without
+  a board (``test_redpitaya_startup.py``)
 - test the installation logic of the monitor server; add a script that
   compares the speed of two monitor server binaries on a board
   (``pyrpl/monitor_server/benchmark_monitor_server.py``)

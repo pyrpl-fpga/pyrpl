@@ -1,4 +1,3 @@
-from ..errors import ExpectedPyrplError
 from ..widgets.module_widgets import PwmWidget
 from .dsp import DspModule
 
@@ -34,14 +33,17 @@ class Pwm(DspModule):
         super().__init__(rp, name=dict(pwm0="in1", pwm1="in2")[name])
         # because pwm's input is using adc-input's plug
         self.name = name
-        with self.do_setup:
-            try:
-                self.pyrpl()
+        # Switch the output off: otherwise the select register keeps its
+        # default option (in1), and the first read of pwm.input writes it to
+        # the FPGA. Not saved in the config file: Pyrpl loads the saved
+        # settings of the PWM afterwards. Works without a Pyrpl instance (the
+        # RedPitaya creates its modules before it has a parent).
+        self._autosave_active = False
+        try:
+            with self.do_setup:
                 self.input = "off"
-            except ExpectedPyrplError as e:
-                rp.logger.warning(e)
-            except AttributeError:
-                rp.logger.warning("no pyrpl instance")
+        finally:
+            self._autosave_active = True
 
     """
     def __init__(self, client, name, parent): # name is 'pwm0' or 'pwm1'
