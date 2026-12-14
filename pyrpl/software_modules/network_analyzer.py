@@ -172,7 +172,15 @@ class NetworkAnalyzer(AcquisitionModule, SignalModule):
     rbw = RbwAttribute(default=500.0, call_setup=True)
     average_per_point = IntProperty(min=1, default=1, call_setup=True)
     amplitude = NaAmplitudeProperty(default=0.1, min=0, max=1, call_setup=True)
-    points = IntProperty(min=1, max=1e8, default=1001, call_setup=True)
+    points = IntProperty(
+        min=1,
+        max=1e8,
+        default=1001,
+        call_setup=True,
+        doc="number of points of the sweep. It is limited to max_points, so "
+        "that successive frequencies differ by at least the resolution of "
+        "the frequency register (frequency_resolution, about 0.029 Hz).",
+    )
     logscale = LogScaleProperty(default=True, call_setup=True)
     acbandwidth = NaAcBandwidth(
         default=50.0,
@@ -193,6 +201,7 @@ class NetworkAnalyzer(AcquisitionModule, SignalModule):
         self._current_bandwidth = -1
         self.measured_time_per_point = np.nan
         self.amplitude_list = None
+        self._n_valid_points = 0  # see last_valid_point
         # self._data_x = None
         super().__init__(parent, name=name)
 
@@ -317,6 +326,35 @@ class NetworkAnalyzer(AcquisitionModule, SignalModule):
         Returns true if start_freq is the same as stop_freq.
         """
         return self.start_freq == self.stop_freq
+
+    @property
+    def frequency_resolution(self):
+        """
+        Smallest frequency step of the excitation (Hz): 125 MHz / 2**32,
+        about 0.029 Hz, times the clock frequency_correction.
+        """
+        return Iq.frequency.increment * self.iq._frequency_correction
+
+    @property
+    def max_points(self):
+        """
+        Largest number of points for which successive frequencies differ by
+        at least frequency_resolution. With more points, some frequencies
+        round to the same register value and are measured several times.
+        There is no limit in zero span, where the points are times.
+        """
+        max_allowed = int(self.__class__.points.max)
+        if self.is_zero_span():
+            return max_allowed
+        low, high = sorted([self.start_freq, self.stop_freq])
+        resolution = self.frequency_resolution
+        if self.logscale:
+            # the first step, low * (ratio - 1), is the smallest one
+            steps = np.log(high / low) / np.log1p(resolution / low)
+        else:
+            steps = (high - low) / resolution
+        # the tolerance absorbs rounding errors when steps is an integer
+        return min(int(np.floor(steps * (1 + 1e-9))) + 1, max_allowed)
 
     async def _ramp_iq_amp_async(self, new_val):
         amp_start = self.iq.amplitude
@@ -558,12 +596,13 @@ class NetworkAnalyzer(AcquisitionModule, SignalModule):
                     self._time_first_point = now
                 self.data_x[self.current_point] = now - self._time_first_point
 
-            self._emit_signal_by_name("update_point", self.current_point)
-
             self.data_avg[self.current_point] = (
                 self.data_avg[self.current_point] * (self.current_avg) + y
             ) / (self.current_avg + 1)
             self.current_point += 1
+            self._n_valid_points = max(self._n_valid_points, self.current_point)
+            # emitted once the point is stored, so that the widget can draw it
+            self._emit_signal_by_name("update_point", self.current_point - 1)
         self.current_avg = min(self.current_avg + 1, self.trace_average)
         self._emit_signal_by_name("scan_finished")
         self.current_point = 0
@@ -644,8 +683,26 @@ class NetworkAnalyzer(AcquisitionModule, SignalModule):
             dtype=complex,
         )  # and nan*current_avg = nan
         # even if current_avg = 0
+        self._n_valid_points = 0
+        self._emit_signal_by_name("clear_curve")  # remove the previous run's curve
 
     def _setup(self):
+        # Limit points here rather than when points is set: setup(**kwds)
+        # sets points before logscale, and the limit depends on the final
+        # start_freq, stop_freq and logscale. _setup_ongoing is True here, so
+        # changing points does not call setup() again.
+        max_points = self.max_points
+        if self.points > max_points:
+            self._logger.warning(
+                "Number of points reduced from %d to %d: with more points, the "
+                "frequency step would be finer than %.4f Hz, the resolution of "
+                "the frequency register, and some frequencies would be measured "
+                "several times.",
+                self.points,
+                max_points,
+                self.frequency_resolution,
+            )
+            self.points = max_points
         # self._update_data_x()  # precalculate frequency values
         self._frequencies = None  # forget precalculated frequencies
         super()._setup()
@@ -687,4 +744,12 @@ class NetworkAnalyzer(AcquisitionModule, SignalModule):
 
     @property
     def last_valid_point(self):
-        return self.current_point if self.current_avg <= 1 else self.points
+        """
+        Number of points of data_avg that hold data of the current run.
+
+        It is a counter, not a function of current_point: in a notebook, the
+        acquisition runs in a background thread and the widget handles its
+        signals later, when current_point may already be reset to 0 at the end
+        of the scan.
+        """
+        return self._n_valid_points
