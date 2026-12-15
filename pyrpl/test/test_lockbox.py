@@ -7,6 +7,13 @@
 - TestFabryPerotSimulator: a FabryPerot lockbox that calibrates and locks a
   cavity simulated with the IQ modules (see fabry_perot_simulator.py). Needs
   the iq_vco capability, i.e. the cordic_vco FPGA profile.
+- TestPllLogic (marked simulation): the Pll and VcoPll models, their units,
+  detector scales, loop gains and gain design, and the offload signals,
+  without a locked signal. Runs on every FPGA profile and without a board.
+- TestPllOscillator: Pll and VcoPll lock an oscillator emulated by iq0 (its
+  VCO driven by the lockbox PID), with the cordic, quadrature and pfd
+  detectors, and an OffloadOutput brings the VCO of the VcoPll back to the
+  LO frequency. Needs the iq_vco capability.
 - The plain functions test the lineshapes of the models, without a Red Pitaya.
 """
 
@@ -28,6 +35,7 @@ from ..software_modules.lockbox.models.fabryperot import (
     Lorentz,
     _power_input,
 )
+from ..software_modules.lockbox.models.pll import OffloadInput, OffloadOutput
 from ..software_modules.loop import Loop
 from ..software_modules.module_managers import InsufficientResourceError
 from . import fabry_perot_simulator as fps
@@ -495,14 +503,20 @@ class TestFabryPerotLogic:
         assert "input1" not in lockbox.inputs
         assert "input1" not in lockbox.input_classes
 
+        lockbox.sequence.append({})
         output = lockbox._add_output(name="piezo2")
         try:
             assert lockbox.output_classes["piezo2"] == "OutputSignal"
-            assert all("piezo2" in stage.outputs for stage in lockbox.sequence)
+            # each stage has one setting per output: the settings of the
+            # stages, or of the lockboxes of other classes, used to be shared
+            for stage in lockbox.sequence:
+                assert list(stage.outputs.keys()) == list(lockbox.outputs.keys())
         finally:
             lockbox._remove_output(output)
+            lockbox.sequence.pop()
         assert "piezo2" not in lockbox.outputs
-        assert all("piezo2" not in stage.outputs for stage in lockbox.sequence)
+        for stage in lockbox.sequence:
+            assert list(stage.outputs.keys()) == list(lockbox.outputs.keys())
 
     def test_input_class_change(self, fabry_perot):
         """Changing the class of an input replaces it, and a new lockbox of the
@@ -1139,3 +1153,623 @@ class TestFabryPerotSimulator:
         finally:
             cavity.configure_lockbox("FabryPerot")
             cavity.lockbox.calibrate_all(timeout_min=5)
+
+
+# --------------------------------------------------------------------------
+# PLL models: Pll (fixed-frequency LO) and VcoPll (the LO is the actuator)
+# --------------------------------------------------------------------------
+PFD_VOLTS_PER_TURN = 2.0**-13
+
+
+@pytest.fixture(scope="class")
+def pll(hardware_session):
+    """A Pll lockbox whose output drives pwm1, for logic tests. The network
+    analyzer lends its IQ module: on the CORDIC profiles, it is the only one
+    with the pfd detector."""
+    pyrpl = hardware_session.pyrpl
+    lent = [module for module in pyrpl.iqs.all_modules if module.owner == "networkanalyzer"]
+    for module in lent:
+        module.owner = None
+    pyrpl.lockbox.classname = "Pll"
+    pyrpl.lockbox.outputs.frequency.output_channel = "pwm1"
+    yield pyrpl
+    _reset_lockbox(pyrpl)
+    for module in lent:
+        module.owner = "networkanalyzer"
+
+
+@pytest.fixture
+def offload(pll, monkeypatch):
+    """The Pll lockbox with the signals of an offload cascade, added as the
+    GUI does: slow offloads frequency (through offload_fast), temperature
+    offloads slow (through offload_slow). The phase input is a PFD that reads
+    a fixed count, and its is_locked records the setpoints it is asked for."""
+    lockbox = pll.lockbox
+    phase = lockbox.inputs.phase
+    phase.detector = "pfd"
+    monkeypatch.setattr(type(phase), "_read_signal", lambda self, n=5: 3.3 * PFD_VOLTS_PER_TURN)
+    checked = []
+
+    def is_locked(self, loglevel=logging.INFO, setpoint=None):
+        checked.append(setpoint)
+        return True
+
+    monkeypatch.setattr(type(phase), "is_locked", is_locked)
+    lockbox.outputs.frequency.setup(unit="MHz/V", dc_gain=1.0, desired_unity_gain_frequency=1.0)
+    slow = lockbox._add_output(OffloadOutput, name="slow")
+    slow.setup(
+        unit="MHz/V",
+        dc_gain=-50.0,
+        output_channel="pwm0",
+        desired_unity_gain_frequency=50.0,
+        analog_filter_cutoff=0.0,
+    )
+    temperature = lockbox._add_output(OffloadOutput, name="temperature")
+    temperature.setup(
+        unit="MHz/V",
+        dc_gain=500.0,
+        output_channel="out2",
+        desired_unity_gain_frequency=5.0,
+        analog_filter_cutoff=2.0,
+    )
+    lockbox._add_input(OffloadInput, name="offload_fast").input_signal = "lockbox.outputs.frequency"
+    lockbox._add_input(OffloadInput, name="offload_slow").input_signal = "lockbox.outputs.slow"
+    try:
+        yield lockbox, checked
+    finally:
+        lockbox = pll.lockbox  # a test may change the class
+        lockbox.unlock()
+        for name in ("offload_fast", "offload_slow"):
+            if name in lockbox.inputs:
+                lockbox._remove_input(lockbox.inputs[name])
+        for name in ("slow", "temperature"):
+            if name in lockbox.outputs:
+                lockbox._remove_output(lockbox.outputs[name])
+        lockbox.outputs.frequency.setup(
+            unit="Hz/V", dc_gain=1.0, desired_unity_gain_frequency=100.0
+        )
+        lockbox.inputs.phase.detector = lockbox.inputs.phase.detector_options[0]
+
+
+@pytest.mark.simulation
+class TestPllLogic:
+    def test_default_configuration(self, pll):
+        lockbox = pll.lockbox
+        assert list(lockbox.inputs.keys()) == ["phase"]
+        assert type(lockbox.outputs.frequency).__name__ == "FrequencyOutput"
+        assert lockbox.setpoint_unit == "deg"
+        stage = lockbox.sequence[0]
+        assert stage.input == "phase"
+        assert stage.gain_factor == -1.0  # the lockbox sign convention
+        assert stage.outputs["frequency"].lock_on is True
+        options = lockbox.inputs.phase.detector_options
+        cordic = pll.rp.fpga_profile.hardware.get("iq_cordic_modules", [])
+        assert ("cordic" in options) == bool(cordic)
+        assert "quadrature" in options
+        # the default detector: the CORDIC where the profile has one
+        assert lockbox.inputs.phase.detector == options[0]
+
+    def test_unit_conversions(self, pll):
+        lockbox = pll.lockbox
+        try:
+            for unit, turn in (("deg", 360.0), ("rad", 2 * np.pi), ("turn", 1.0)):
+                lockbox.setpoint_unit = unit
+                assert lockbox._unit_in_setpoint_unit("turn") == pytest.approx(turn)
+                assert lockbox._setpoint_unit_in_unit("turn") == pytest.approx(1 / turn)
+        finally:
+            lockbox.setpoint_unit = "deg"
+
+    def test_detector_scales(self, pll):
+        phase = pll.lockbox.inputs.phase
+        try:
+            phase.detector = "pfd"
+            assert phase.iq.output_signal == "pfd"
+            assert phase.expected_signal(360.0) - phase.expected_signal(0.0) == pytest.approx(
+                PFD_VOLTS_PER_TURN
+            )
+            phase.detector = "quadrature"
+            phase.calibration_data.min = -0.2
+            phase.calibration_data.max = 0.2
+            phase.quadrature_phase = 30.0
+            # the IQ phase register adds to the measured phase: -90 - 30 deg
+            assert phase.iq.phase == pytest.approx(240.0, abs=1e-3)
+            assert phase.expected_signal(30.0) == pytest.approx(0.0, abs=1e-12)
+            assert phase.expected_signal(120.0) == pytest.approx(0.2)
+            assert phase.expected_slope(30.0) == pytest.approx(0.2 * np.pi / 180, rel=1e-4)
+            if "cordic" in phase.detector_options:
+                phase.detector = "cordic"
+                assert phase.iq.name in pll.rp.fpga_profile.hardware["iq_cordic_modules"]
+                assert phase.expected_signal(360.0) - phase.expected_signal(0.0) == pytest.approx(
+                    0.5
+                )
+        finally:
+            phase.detector = phase.detector_options[0]
+
+    def test_frequency_output_design(self, pll):
+        lockbox = pll.lockbox
+        output = lockbox.outputs.frequency
+        try:
+            output.setup(desired_unity_gain_frequency=5.0, assisted_design=True)
+            # a resonance wider than a quarter of the unity-gain frequency:
+            # the PI corner cancels it, the loop is a single integrator. The
+            # outputs follow the lockbox's resonance_halfwidth.
+            lockbox.resonance_halfwidth = 2.0
+            assert output.i / output.p == pytest.approx(2.0)
+            freqs = np.array([0.5, 5.0, 50.0])
+            assert abs(output.transfer_function(freqs)) == pytest.approx(5.0 / freqs, rel=1e-3)
+            # a free-running oscillator: the corner is a quarter of the
+            # unity-gain frequency (76 deg of phase margin)
+            lockbox.resonance_halfwidth = 0.0
+            output.desired_unity_gain_frequency = 100.0
+            assert output.i / output.p == pytest.approx(25.0)
+            loop = output.transfer_function(np.array([100.0]))[0]
+            assert abs(loop) == pytest.approx(1.0, rel=1e-3)
+            assert 180 + np.angle(loop, deg=True) == pytest.approx(76.0, abs=1.0)
+            # manual gains: the unity-gain frequency follows
+            output.assisted_design = False
+            output.setup(p=40.0, i=400.0)
+            unity = output.desired_unity_gain_frequency
+            assert abs(output.transfer_function(np.array([unity]))[0]) == pytest.approx(
+                1.0, rel=1e-3
+            )
+        finally:
+            lockbox.resonance_halfwidth = 0.0
+            output.setup(assisted_design=True, desired_unity_gain_frequency=100.0)
+
+    def test_external_loop_gain_signs(self, pll):
+        lockbox = pll.lockbox
+        phase = lockbox.inputs.phase
+        output = lockbox.outputs.frequency
+        try:
+            phase.detector = "pfd"
+            output.setup(dc_gain=100.0, unit="Hz/V")
+            f_k = 100.0 * PFD_VOLTS_PER_TURN / (2 * np.pi)
+            assert output._external_loop_gain(phase, 0.0) == pytest.approx(f_k)
+            output.unit = "kHz/V"
+            assert output._external_loop_gain(phase, 0.0) == pytest.approx(1e3 * f_k)
+            lockbox.setpoint_unit = "rad"  # f_K does not depend on the unit
+            assert output._external_loop_gain(phase, 0.0) == pytest.approx(1e3 * f_k)
+        finally:
+            lockbox.setpoint_unit = "deg"
+            output.setup(dc_gain=1.0, unit="Hz/V")
+            phase.detector = phase.detector_options[0]
+
+    def test_pfd_lock_point_and_gains(self, pll, monkeypatch, caplog):
+        """The lock point is the setpoint plus the whole turns that bring it
+        nearest the current phase, and the PID gains are the full-loop gains
+        divided by f_K."""
+        lockbox = pll.lockbox
+        phase = lockbox.inputs.phase
+        output = lockbox.outputs.frequency
+        try:
+            phase.detector = "pfd"
+            lockbox.resonance_halfwidth = 0.0
+            output.setup(dc_gain=100.0, desired_unity_gain_frequency=1.0)
+            monkeypatch.setattr(
+                type(phase), "_read_signal", lambda self, n=5: 3.3 * PFD_VOLTS_PER_TURN
+            )
+            output.lock(input="phase", setpoint=360.0, gain_factor=-1.0)
+            assert phase._turn_offset == 2
+            assert output.pid.setpoint == pytest.approx(3 * PFD_VOLTS_PER_TURN)
+            f_k = 100.0 * PFD_VOLTS_PER_TURN / (2 * np.pi)
+            assert output.pid.p == pytest.approx(-output.p / f_k, rel=1e-3)
+            assert output.pid.i == pytest.approx(-output.i / f_k, rel=1e-2)
+            # a fraction of a turn cannot be a PFD setpoint
+            with caplog.at_level(logging.WARNING):
+                output.lock(input="phase", setpoint=90.0, gain_factor=-1.0)
+            assert "whole turns only" in caplog.text
+        finally:
+            lockbox.unlock()
+            output.setup(dc_gain=1.0, desired_unity_gain_frequency=100.0)
+            phase.detector = phase.detector_options[0]
+
+    def test_no_free_iq_does_not_raise(self, pll, caplog):
+        """Loading a lockbox whose detector needs a busy IQ module must not fail."""
+        lockbox = pll.lockbox
+        phase = lockbox.inputs.phase
+        phase._release_iq()
+        pfd_iqs = [
+            module
+            for module in pll.iqs.all_modules
+            if module.name not in pll.rp.fpga_profile.hardware.get("iq_cordic_modules", [])
+        ]
+        owners = {module.name: module.owner for module in pfd_iqs}
+        try:
+            for module in pfd_iqs:
+                module.owner = module.owner or "test"
+            with caplog.at_level(logging.ERROR):
+                phase.detector = "pfd"
+            assert "cannot reserve an IQ module" in caplog.text
+            assert phase.signal() == "off"
+            with pytest.raises(InsufficientResourceError):
+                pll.iqs.pop("test", names=[module.name for module in pfd_iqs])
+        finally:
+            for module in pfd_iqs:
+                module.owner = owners[module.name]
+            phase.detector = phase.detector_options[0]
+
+    def test_vco_output_needs_the_vco(self, pll, caplog):
+        if "iq_vco" in pll.rp.fpga_profile.capabilities:
+            pytest.skip("the FPGA profile has the IQ VCO")
+        lockbox = pll.lockbox
+        try:
+            lockbox.classname = "VcoPll"
+            output = pll.lockbox.outputs.vco
+            assert type(output).__name__ == "VcoOutput"
+            with caplog.at_level(logging.ERROR):
+                pll.lockbox.sweep()
+            assert "needs an FPGA profile with an IQ VCO" in caplog.text
+            assert output.pid.output_direct == "off"
+        finally:
+            pll.lockbox.unlock()
+            pll.lockbox.classname = "Pll"
+
+    # offload: slow actuators that bring the fast output back to a target
+    def test_offload_signals_are_optional(self, pll):
+        """The offload signals are offered, not created, and the generic
+        signals, whose model does not apply, are not offered."""
+        lockbox = pll.lockbox
+        assert list(lockbox.outputs.keys()) == ["frequency"]
+        assert "OffloadInput" in lockbox.available_input_classes
+        assert "OffloadOutput" in lockbox.available_output_classes
+        assert "InputFromOutput" not in lockbox.available_input_classes
+        assert "OutputSignal" not in lockbox.available_output_classes
+
+    def test_offload_loop_gains(self, offload):
+        """Within the bandwidth of the fast loop, the fast output compensates
+        the frequency change of the slow one: the loop gain is
+        -K_slow / K_fast [V/V], 50 for slow (-50 MHz/V offloading 1 MHz/V)
+        and 10 for temperature (500 MHz/V offloading slow). The gains are
+        designed as for an OutputSignal."""
+        lockbox, _ = offload
+        fast, slow, temperature = lockbox.outputs  # ModuleDict iteration: the modules
+        assert (slow.p, slow.i) == pytest.approx((0.0, 50.0))
+        assert (temperature.p, temperature.i) == pytest.approx((2.5, 5.0))
+        fast.lock(input="phase", setpoint=360.0, gain_factor=-1.0)
+        assert slow._external_loop_gain(lockbox.inputs.offload_fast, 0.0) == pytest.approx(50.0)
+        slow.lock(input="offload_fast", setpoint=0.0, gain_factor=-1.0)
+        assert slow.current_state == "lock"
+        assert slow.pid.input == fast.pid.name
+        assert slow.pid.p == pytest.approx(0.0, abs=1e-6)
+        assert slow.pid.i == pytest.approx(-50.0 / 50.0, rel=1e-2)
+        assert temperature._external_loop_gain(lockbox.inputs.offload_slow, 0.0) == pytest.approx(
+            10.0
+        )
+        temperature.lock(input="offload_slow", setpoint=0.0, gain_factor=-1.0)
+        assert temperature.pid.input == slow.pid.name
+        assert temperature.pid.p == pytest.approx(-2.5 / 10.0, rel=1e-2)
+        assert temperature.pid.i == pytest.approx(-5.0 / 10.0, rel=1e-2)
+
+    def test_offload_target_and_is_locked(self, offload):
+        """The PID setpoint is the target voltage of the fast output, not the
+        stage setpoint, and follows its changes. An offload input is locked
+        when the input of the fast output is locked at its setpoint."""
+        lockbox, checked = offload
+        fast, slow = lockbox.outputs.frequency, lockbox.outputs.slow
+        offload_fast = lockbox.inputs.offload_fast
+        offload_fast.target_voltage = 0.1
+        fast.lock(input="phase", setpoint=360.0, gain_factor=-1.0)
+        slow.lock(input="offload_fast", setpoint=12.0, gain_factor=-1.0)
+        assert slow.pid.setpoint == pytest.approx(0.1, abs=1e-3)
+        offload_fast.target_voltage = -0.2
+        assert slow.pid.setpoint == pytest.approx(-0.2, abs=1e-3)
+        assert offload_fast.is_locked()
+        assert checked == [360.0]
+        # through two offloads
+        assert lockbox.inputs.offload_slow.is_locked()
+        assert checked == [360.0, 360.0]
+        fast.unlock()
+        assert not offload_fast.is_locked()
+        assert not lockbox.inputs.offload_slow.is_locked()
+
+    def test_offload_stage(self, offload):
+        """The offload is a stage after the phase lock: the fast output keeps
+        its lock (lock_on 'ignore') while the slow one locks."""
+        lockbox, checked = offload
+        fast, slow, temperature = lockbox.outputs  # ModuleDict iteration: the modules
+        saved_sequence = lockbox.sequence.setup_attributes
+        lockbox.sequence = [
+            {
+                "input": "phase",
+                "setpoint": 360.0,
+                "gain_factor": -1.0,
+                "outputs": {"frequency": {"lock_on": True}, "slow": {"lock_on": False}},
+            },
+            {
+                "input": "offload_fast",
+                "gain_factor": -1.0,
+                "outputs": {"frequency": {"lock_on": "ignore"}, "slow": {"lock_on": True}},
+            },
+        ]
+        try:
+            assert lockbox.lock() in (True, False)  # the outputs of the fake board saturate
+            assert lockbox.current_stage is lockbox.sequence[-1]
+            assert (fast.current_state, slow.current_state) == ("lock", "lock")
+            assert temperature.current_state == "unlock"
+            assert getattr(temperature, "_pid", None) is None  # never used
+            assert slow.pid.input == fast.pid.name
+            assert lockbox.inputs.offload_fast.is_locked()
+            assert checked[-1] == 360.0
+        finally:
+            lockbox.unlock()
+            lockbox.sequence = saved_sequence
+
+    def test_offload_refusals(self, offload, caplog):
+        """An output whose loop model does not apply to the input logs why,
+        and stays unlocked."""
+        lockbox, _ = offload
+        fast, slow, temperature = lockbox.outputs  # ModuleDict iteration: the modules
+
+        def refused(output, input, reason):
+            caplog.clear()
+            with caplog.at_level(logging.ERROR):
+                output.lock(input=input, setpoint=0.0, gain_factor=-1.0)
+            assert f"does not lock on input {input}" in caplog.text
+            assert reason in caplog.text
+            return output.current_state == "unlock"
+
+        assert refused(temperature, "offload_slow", "output slow is not in use")
+        assert getattr(temperature, "_pid", None) is None
+        fast.lock(input="phase", setpoint=360.0, gain_factor=-1.0)
+        assert refused(slow, "phase", "locks on an OffloadInput")
+        assert getattr(slow, "_pid", None) is None
+        assert refused(slow, "offload_slow", "cannot offload itself")
+        assert refused(fast, "offload_fast", "not a FrequencyOutput")
+        assert fast.pid.p == 0 and fast.pid.i == 0
+        fast.dc_gain = 0.0
+        assert refused(slow, "offload_fast", "has no frequency gain")
+
+    def test_offload_signals_survive_a_class_change(self, pll, offload):
+        lockbox, _ = offload
+        lockbox.inputs.offload_fast.target_voltage = 0.3
+        inputs, outputs = list(lockbox.inputs.keys()), list(lockbox.outputs.keys())
+        pll.lockbox.classname = "Lockbox"
+        pll.lockbox.classname = "Pll"
+        lockbox = pll.lockbox
+        assert list(lockbox.inputs.keys()) == inputs
+        assert list(lockbox.outputs.keys()) == outputs
+        assert type(lockbox.outputs.slow) is OffloadOutput
+        assert type(lockbox.inputs.offload_slow) is OffloadInput
+        # restored after the output it reads
+        assert lockbox.inputs.offload_slow.input_signal == "lockbox.outputs.slow"
+        assert lockbox.inputs.offload_fast.target_voltage == pytest.approx(0.3)
+        for stage in lockbox.sequence:
+            assert list(stage.outputs.keys()) == outputs
+
+    def test_offload_widget(self, offload):
+        """The widget shows the added signals (it did not build for the Pll)."""
+        lockbox, _ = offload
+        widget = lockbox._create_widget()
+        sleep(0.1)
+        tabs = widget.all_sig_widget
+        assert [tabs.tabText(index) for index in range(tabs.count())] == [
+            "inputs",
+            "frequency",
+            "slow",
+            "temperature",
+            "+",
+        ]
+        assert list(tabs.inputs_widget.input_widgets) == ["phase", "offload_fast", "offload_slow"]
+
+    def test_offload_of_the_vco(self, pll):
+        """The LO follows the signal: an output that raises the frequency of
+        the signal by 50 MHz/V raises the output of a 100 Hz/V VCO by
+        5e5 V/V."""
+        pll.lockbox.classname = "VcoPll"
+        try:
+            lockbox = pll.lockbox
+            vco = lockbox.outputs.vco
+            vco.setup(dc_gain=100.0, unit="Hz/V")
+            slow = lockbox._add_output(OffloadOutput, name="slow")
+            slow.setup(unit="MHz/V", dc_gain=50.0)
+            offload_vco = lockbox._add_input(OffloadInput, name="offload_vco")
+            offload_vco.input_signal = "lockbox.outputs.vco"
+            assert vco.pid is not None  # reserved, as by the phase lock
+            assert slow._external_loop_gain(offload_vco, 0.0) == pytest.approx(5e5)
+        finally:
+            lockbox = pll.lockbox
+            if "offload_vco" in lockbox.inputs:
+                lockbox._remove_input(lockbox.inputs.offload_vco)
+            if "slow" in lockbox.outputs:
+                lockbox._remove_output(lockbox.outputs.slow)
+            pll.lockbox.classname = "Pll"
+
+
+# --------------------------------------------------------------------------
+# PLL models locking an oscillator emulated by iq0 (profiles with the IQ VCO)
+# --------------------------------------------------------------------------
+OSC_FREQUENCY = 100e3  # LO frequency of the lockbox
+OSC_VCO_RANGE = 100.0  # Hz/V
+
+
+@pytest.fixture
+def oscillator(hardware_session):
+    """iq0 plays an external oscillator: a 0.5 V sine on its DSP output, at
+    OSC_FREQUENCY + offset, tuned by its VCO when vco_input is set. iq2, held
+    by the network analyzer, is lent to the PFD detector."""
+    profile = hardware_session.rp.fpga_profile
+    if "iq_vco" not in profile.capabilities:
+        pytest.skip(f"FPGA profile {profile.id!r} lacks capability iq_vco")
+    pyrpl = hardware_session.pyrpl
+    rp = pyrpl.rp
+    osc, iq2 = rp.iq0, rp.iq2
+    iq2_owner = iq2.owner
+    _reset_lockbox(pyrpl)
+    osc.owner = "oscillator"
+    iq2.owner = None
+
+    def start(offset, vco_input="off"):
+        osc.setup(
+            frequency=OSC_FREQUENCY + offset,
+            amplitude=0.5,
+            output_direct="off",
+            input="off",
+            output_signal="output_direct",
+            gain=0,
+            phase=0,
+            acbandwidth=0,
+            vco_input=vco_input,
+            vco_range=OSC_VCO_RANGE,
+            vco_on=vco_input != "off",
+        )
+
+    osc.start = start
+    try:
+        yield osc
+    finally:
+        _reset_lockbox(pyrpl)
+        osc.vco_on = False
+        osc.amplitude = 0
+        osc.owner = None
+        iq2.owner = iq2_owner
+
+
+def _setup_pll(pyrpl, classname, detector=None, unity=100.0):
+    """Lockbox classname locking the oscillator; detector None picks the
+    first (best) detector of the FPGA profile."""
+    pyrpl.lockbox.classname = classname
+    lockbox = pyrpl.lockbox
+    if detector is None:
+        detector = lockbox.inputs.phase.detector_options[0]
+    lockbox.setup(frequency=OSC_FREQUENCY, resonance_halfwidth=0.0)
+    output = list(lockbox.outputs)[0]
+    if classname == "Pll":
+        output.setup(output_channel="pwm1", dc_gain=OSC_VCO_RANGE)
+    else:
+        output.dc_gain = OSC_VCO_RANGE
+    output.setup(
+        desired_unity_gain_frequency=unity,  # PI corner unity / 4
+        sweep_amplitude=0.1,
+        sweep_frequency=1.0,
+        sweep_offset=0.0,
+    )
+    lockbox.default_sweep_output = output.name
+    lockbox.inputs.phase.setup(
+        input_signal="iq0", detector=detector, bandwidth=[1000, 1000], drive_amplitude=0
+    )
+    return lockbox, output
+
+
+def _locked_phase(lockbox, setpoint, t=0.2):
+    """Phase error [deg] of the locked input, averaged over t [s] of fresh
+    samples (phase.mean may be the cached value read by is_locked)."""
+    phase = lockbox.inputs.phase
+    error = phase.stats(t=t)[0] - phase.expected_signal(setpoint)
+    return error / phase.expected_slope(setpoint)
+
+
+@pytest.mark.requires_fpga("iq_vco")
+class TestPllOscillator:
+    def test_pll_pulls_in_and_locks(self, hardware_session, oscillator):
+        """The fixed-frequency PLL tunes the oscillator from 30 Hz away."""
+        pyrpl = hardware_session.pyrpl
+        lockbox, output = _setup_pll(pyrpl, "Pll")
+        oscillator.start(30.0, vco_input=output.pid.name)
+        lockbox.lock(setpoint=45.0)  # checks the lock before the pull-in
+        assert _wait_for(lockbox.is_locked, timeout=5.0)
+        assert _locked_phase(lockbox, 45.0) == pytest.approx(0.0, abs=2.0)
+        # the PID compensates the offset of the oscillator
+        offset = OSC_VCO_RANGE * pyrpl.rp.sampler.stats(output.pid.name, t=0.2)[0]
+        assert offset == pytest.approx(-30.0, abs=0.1)
+
+    def test_vco_pll_follows_a_signal(self, hardware_session, oscillator):
+        """The VCO of the LO follows a signal 20 Hz above it."""
+        pyrpl = hardware_session.pyrpl
+        lockbox, output = _setup_pll(pyrpl, "VcoPll")
+        oscillator.start(20.0)
+        lockbox.lock(setpoint=-30.0)
+        assert _wait_for(lockbox.is_locked, timeout=5.0)
+        assert lockbox.inputs.phase.iq.vco_on
+        assert _locked_phase(lockbox, -30.0) == pytest.approx(0.0, abs=2.0)
+        offset = OSC_VCO_RANGE * pyrpl.rp.sampler.stats(output.pid.name, t=0.2)[0]
+        assert offset == pytest.approx(20.0, abs=0.1)
+        lockbox.unlock()
+        assert lockbox.inputs.phase.iq.vco_on  # until the output is disconnected
+        pyrpl.lockbox.classname = "Pll"
+        assert not pyrpl.rp.iq1.vco_on and not pyrpl.rp.iq2.vco_on
+
+    def test_quadrature_calibration_and_lock(self, hardware_session, oscillator):
+        pyrpl = hardware_session.pyrpl
+        lockbox, output = _setup_pll(pyrpl, "Pll", "quadrature")
+        lockbox.inputs.phase.quadrature_phase = 0.0
+        oscillator.start(3.0, vco_input=output.pid.name)
+        lockbox.inputs.phase.calibrate(timeout_min=3)
+        # the demodulated amplitude of the 0.5 V sine
+        assert lockbox.inputs.phase.calibration_data.amplitude == pytest.approx(0.25, rel=0.1)
+        lockbox.lock(setpoint=0.0)
+        assert _wait_for(lockbox.is_locked, timeout=5.0)
+        assert _locked_phase(lockbox, 0.0) == pytest.approx(0.0, abs=2.0)
+
+    def test_pfd_pulls_in_a_frequency_offset(self, hardware_session, oscillator):
+        """The PFD counts the turns: it pulls in an offset of many loop
+        bandwidths (the PID gain limits the bandwidth to a few Hz here)."""
+        pyrpl = hardware_session.pyrpl
+        lockbox, output = _setup_pll(pyrpl, "Pll", "pfd", unity=2.0)
+        oscillator.start(30.0, vco_input=output.pid.name)
+        lockbox.lock(setpoint=0.0)
+        # is_locked as soon as the count reaches the lock point: the PID
+        # integrator, the frequency correction, settles in a few seconds
+        assert _wait_for(lockbox.is_locked, timeout=15.0)
+        pid = output.pid
+        assert _wait_for(lambda: abs(OSC_VCO_RANGE * pid.ival + 30.0) < 0.1, timeout=10.0)
+        # locked in phase: the count stays within a count of the lock point
+        phase = lockbox.inputs.phase
+        for _ in range(5):
+            sleep(0.2)
+            assert abs(phase._read_signal() - pid.setpoint) <= 1.5 * PFD_VOLTS_PER_TURN
+        offset = OSC_VCO_RANGE * pyrpl.rp.sampler.stats(pid.name, t=0.5)[0]
+        assert offset == pytest.approx(-30.0, abs=0.1)
+
+    def test_offload_of_the_vco(self, hardware_session, oscillator):
+        """The VCO of the LO follows a signal 20 Hz above it, and an
+        OffloadOutput, which tunes the oscillator, brings the VCO back to the
+        LO frequency (its target, 0 V) while the phase stays locked."""
+        pyrpl = hardware_session.pyrpl
+        lockbox, vco = _setup_pll(pyrpl, "VcoPll")
+        saved_sequence = lockbox.sequence.setup_attributes
+        slow = lockbox._add_output(OffloadOutput, name="slow")
+        offload = lockbox._add_input(OffloadInput, name="offload")
+        try:
+            slow.setup(
+                output_channel="pwm1",
+                unit="Hz/V",
+                dc_gain=OSC_VCO_RANGE,
+                desired_unity_gain_frequency=2.0,
+                analog_filter_cutoff=0.0,
+            )
+            offload.setup(input_signal="lockbox.outputs.vco", target_voltage=0.0)
+            lockbox.sequence = [
+                {
+                    "input": "phase",
+                    "setpoint": -30.0,
+                    "gain_factor": -1.0,
+                    "duration": 0.5,
+                    "outputs": {"vco": {"lock_on": True}, "slow": {"lock_on": False}},
+                },
+                {
+                    "input": "offload",
+                    "gain_factor": -1.0,
+                    "outputs": {"vco": {"lock_on": "ignore"}, "slow": {"lock_on": True}},
+                },
+            ]
+            oscillator.start(20.0, vco_input=slow.pid.name)
+            lockbox.lock()
+            # is_locked of the offload input: the phase, at the setpoint of its lock
+            assert _wait_for(lockbox.is_locked, timeout=5.0)
+            sampler = pyrpl.rp.sampler
+            assert _wait_for(
+                lambda: abs(OSC_VCO_RANGE * sampler.stats(vco.pid.name, t=0.1)[0]) < 0.2,
+                timeout=5.0,
+            )
+            assert OSC_VCO_RANGE * sampler.stats(slow.pid.name, t=0.2)[0] == pytest.approx(
+                -20.0, abs=0.2
+            )
+            assert lockbox.is_locked()
+            assert _locked_phase(lockbox, -30.0) == pytest.approx(0.0, abs=2.0)
+        finally:
+            # the VcoPll keeps its settings for the next tests
+            lockbox = pyrpl.lockbox
+            lockbox.unlock()
+            lockbox.sequence = saved_sequence
+            lockbox._remove_input(lockbox.inputs.offload)
+            lockbox._remove_output(lockbox.outputs.slow)

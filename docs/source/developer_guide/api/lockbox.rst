@@ -117,8 +117,21 @@ their class name. The file
 ``pyrpl/software_modules/lockbox/models/custom_lockbox_example.py`` is a
 commented example with custom calibrations, units and loops. The models
 shipped with PyRPL (``FabryPerot``, ``HighFinesseFabryPerot``,
-``Interferometer``, ``PdhInterferometer``, ``Linear``, ``Pll``) are in the same
-folder.
+``Interferometer``, ``PdhInterferometer``, ``Linear``, ``Pll``, ``VcoPll``)
+are in the same folder.
+
+``Pll`` and ``VcoPll`` lock the phase of a signal to the local oscillator of
+an IQ module: ``Pll`` tunes the oscillator that produces the signal through
+an analog or PWM output, ``VcoPll`` tunes the local oscillator itself through
+the VCO of the IQ modules (``cordic_vco`` profile). Their input measures the
+phase with the CORDIC phase detector (``cordic`` profiles), the demodulated
+quadrature, or the phase-frequency detector of the IQ modules (``pfd``),
+and their outputs design the PID gains for a free oscillator or for a
+resonator of given half-width in the loop. Slower actuators with a larger
+range can offload the output: add an ``OffloadOutput``, an ``OffloadInput``
+that reads the output to offload, and a stage that locks the first on the
+second. The docstring of ``pyrpl/software_modules/lockbox/models/pll.py``
+compares the detectors and gives an example of offload.
 
 The lockbox is tested on a Fabry-Perot cavity simulated with the IQ modules of
 the ``cordic_vco`` FPGA profile, see :doc:`../unittests`.

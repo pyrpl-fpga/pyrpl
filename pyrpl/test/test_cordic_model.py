@@ -38,7 +38,16 @@ def test_cordic_uses_compact_widget_with_routing_controls():
     [(0x0000, 0.0), (0x0400, 0.25), (0x1000, 1.0), (0x3C00, -0.25)],
 )
 def test_cordic_phase_register_is_scaled_in_turns(register_value, turns):
+    # the standalone CORDIC zero-extends its 14-bit phase
     assert Cordic.current_output_signal.to_python(None, register_value) == turns
+
+
+@pytest.mark.parametrize(
+    "register_value, turns",
+    [(0x00000000, 0.0), (0x00000400, 0.25), (0x00001000, 1.0), (0xFFFFFC00, -0.25)],
+)
+def test_iq_cordic_phase_register_is_sign_extended(register_value, turns):
+    # the IQ modules sign-extend their 14-bit phase to 32 bits (0x150)
     assert Iq.cordic_phase.to_python(None, register_value) == turns
 
 

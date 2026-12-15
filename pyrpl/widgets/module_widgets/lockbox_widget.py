@@ -576,6 +576,10 @@ class OutputSignalWidget(ModuleWidget):
         self.plotbox.layout.addWidget(self.win)
         self.plotbox.layout.addWidget(self.win_phase)
         self.main_layout.addWidget(self.plotbox)
+        # settings that an output class inherits but does not use
+        for name in getattr(self.module, "_hidden_gui_attributes", ()):
+            if name in self.attribute_widgets:
+                self.attribute_widgets[name].hide()
         self.update_transfer_function()
 
     def update_transfer_function(self):

@@ -114,12 +114,14 @@ class ModuleManager(Module):
         super().__init__(parent, name=name)
         self.all_modules = [getattr(self.pyrpl.rp, name) for name in self.hardware_module_names]
 
-    def pop(self, owner=None):
+    def pop(self, owner=None, names=None):
         """
         returns the first available module (starting from the end of the list)
         :param owner: (string): name of the module that is reserving the
         resource leave None if the gui shouldn't be disabled. If no
         available module left, returns None.
+        :param names: (list of strings): if given, only these modules can be
+        reserved, e.g. the IQ modules that have a CORDIC.
 
         To make sure the module will be freed afterwards, use the context
         manager construct:
@@ -132,11 +134,14 @@ class ModuleManager(Module):
             index = n - index - 1  # count backwards to reserve last module 1st
             if index not in self._reserved_modules:
                 module = self.all_modules[index]
+                if names is not None and module.name not in names:
+                    continue
                 if module.owner is None:
                     module.owner = owner  # this changes the module's visibility
                     return module
         owners = ", ".join(f"{module.name}: {module.owner}" for module in self.all_modules)
-        raise InsufficientResourceError(f"No more {self.name} left (owners: {owners}).")
+        wanted = "" if names is None else f" among {', '.join(names)}"
+        raise InsufficientResourceError(f"No more {self.name} left{wanted} (owners: {owners}).")
 
     def free(self, module):
         if module.owner is not None:

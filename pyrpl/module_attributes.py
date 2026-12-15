@@ -316,3 +316,17 @@ class ModuleDictProperty(ModuleProperty):
             doc=doc,
             ignore_errors=ignore_errors,
         )
+
+    def _create_module(self, obj):
+        # ModuleDict.__setitem__/__delitem__ add and remove the entries on the
+        # class (properties, _module_attributes, _setup_attributes). Each
+        # container gets its own class, built as self.module_cls, so that the
+        # entries of one instance do not show up in another one (e.g. the
+        # outputs of two stages, or a lockbox created again after a class
+        # change).
+        module_cls = type(
+            self.module_cls.__name__,
+            self.module_cls.__bases__,
+            {key: ModuleProperty(value) for key, value in self.module_classes.items()},
+        )
+        return module_cls(obj, name=self.name, **self.kwargs)

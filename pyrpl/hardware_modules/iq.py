@@ -406,7 +406,9 @@ class Iq(FilterModule):
     )
     cordic_phase = FloatRegister(
         0x150,
-        bits=_SIGNALBITS,
+        # the FPGA sign-extends the 14-bit phase to 32 bits in CORDIC
+        # profiles: as a 14-bit register, negative phases read about 2**20
+        bits=32,
         norm=2**12,
         doc="unwrapped CORDIC phase [turns] (IQ0/IQ1 in CORDIC profiles)",
     )

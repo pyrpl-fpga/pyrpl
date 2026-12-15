@@ -37,7 +37,15 @@ from .interferometer import (
     PdhInterferometerPort2,
 )
 from .linear import Linear, LinearInputDirect
-from .pll import FilteredInput, FilteredSignal, PfdErrorSignal, Pll, PllInput, SlowOutputProperty
+from .pll import (
+    FrequencyOutput,
+    OffloadInput,
+    OffloadOutput,
+    Pll,
+    PllInput,
+    VcoOutput,
+    VcoPll,
+)
 
 logger = logging.getLogger(name=__name__)
 
@@ -70,11 +78,12 @@ __all__ = [
     "GalvanicIsolationLoopLockbox",
     "ShortLoopLockbox",
     "PllInput",
-    "FilteredInput",
-    "PfdErrorSignal",
-    "FilteredSignal",
-    "SlowOutputProperty",
+    "FrequencyOutput",
+    "VcoOutput",
+    "OffloadInput",
+    "OffloadOutput",
     "Pll",
+    "VcoPll",
 ]
 
 sys.path.append(user_lockbox_dir)
