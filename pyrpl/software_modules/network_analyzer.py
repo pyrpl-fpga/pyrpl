@@ -94,6 +94,7 @@ class NetworkAnalyzer(AcquisitionModule, SignalModule):
             logscale=True,
             rbw=1000,  # resolution bandwidth (Hz)
             average_per_point=1,
+            sleeptimes=0.5,  # settling time before each point, in 1/rbw
             amplitude=0.1,  # V
             acbandwidth=50,  # high-pass filter before the demodulation (Hz)
             auto_bandwidth=False,
@@ -108,6 +109,10 @@ class NetworkAnalyzer(AcquisitionModule, SignalModule):
     - ``single_async()`` returns a future of the response instead.
       ``continuous()`` sweeps until ``stop()``. At the end of ``single()``,
       and on ``stop()``, the output is switched off.
+    - ``sleeptimes`` is the time each point waits, in units of 1/rbw, for
+      the rbw filters to settle at the new frequency before averaging starts.
+      Increase it for sharp resonances: with the default 0.5, each point keeps
+      3.5 % of its difference with the previous point.
     - With ``auto_bandwidth=True``, the rbw is lowered at low frequency, so
       that it stays below frequency / ``q_factor_min``.
     - With ``auto_amplitude=True``, the amplitude is adjusted at each point,
@@ -127,6 +132,7 @@ class NetworkAnalyzer(AcquisitionModule, SignalModule):
         "stop_freq",
         "rbw",
         "average_per_point",
+        "sleeptimes",
         "points",
         "amplitude",
         "logscale",
@@ -171,6 +177,21 @@ class NetworkAnalyzer(AcquisitionModule, SignalModule):
     stop_freq = FrequencyProperty(default=1e6, call_setup=True, min=Iq.frequency.increment)
     rbw = RbwAttribute(default=500.0, call_setup=True)
     average_per_point = IntProperty(min=1, default=1, call_setup=True)
+    sleeptimes = FloatProperty(
+        default=0.5,
+        min=0,
+        max=100,
+        increment=0.1,
+        call_setup=True,
+        doc="time waited at each point, in units of 1/rbw, between the change "
+        "of frequency and the start of the averaging, while the two rbw "
+        "filters settle. Each point keeps a fraction of its difference with "
+        "the previous point: about 3.5 % for 0.5, 0.25 % for 1 and 0.015 % "
+        "for 1.5 (with average_per_point = 1). This smears sharp resonances "
+        "in the direction of the sweep; a resonance of quality factor Q, "
+        "which needs a time Q / (pi f) to settle, adds to it. Each point "
+        "takes (sleeptimes + average_per_point) / rbw.",
+    )
     amplitude = NaAmplitudeProperty(default=0.1, min=0, max=1, call_setup=True)
     points = IntProperty(
         min=1,
@@ -196,7 +217,6 @@ class NetworkAnalyzer(AcquisitionModule, SignalModule):
     )
 
     def __init__(self, parent, name=None):
-        self.sleeptimes = 0.5
         self._time_last_point = None
         self._current_bandwidth = -1
         self.measured_time_per_point = np.nan
@@ -569,6 +589,27 @@ class NetworkAnalyzer(AcquisitionModule, SignalModule):
     def _data_ready(self):
         return self._remaining_time() <= 0
 
+    # time waited by _settle_async, in units of time_per_point
+    SETTLING_POINTS = 2
+
+    async def _settle_async(self):
+        """
+        Waits, with the excitation on, for the rbw filters and the device
+        under test to settle, before the first point of a sweep or the first
+        point after a pause.
+
+        The FPGA averages each point in a window that starts when the
+        frequency is written, and the filters then still hold a fraction of
+        their previous state (see sleeptimes). When the excitation is
+        switched on, this state is zero: without this wait, the first point
+        would be too low by this fraction, 3.5 % with sleeptimes = 0.5. The
+        measurement of the point writes the frequency again, which restarts
+        the averaging from a settled state. After a pause, the filters settle
+        at the frequency of the last measured point, so that the next point
+        is measured as in an uninterrupted sweep.
+        """
+        await sleep_async(self.SETTLING_POINTS * self.time_per_point)
+
     async def _point_async(self, index, min_delay_ms):
         if self.running_state == "paused":
             await self._resume_event.wait()
@@ -581,6 +622,7 @@ class NetworkAnalyzer(AcquisitionModule, SignalModule):
             self._start_trace_acquisition()
         else:
             self._resume_excitation()  # go from pause to resume
+        await self._settle_async()
         while self.current_point < self.points:
             if self._last_time_benchmark is not None:
                 new_time = timeit.default_timer()
@@ -589,6 +631,7 @@ class NetworkAnalyzer(AcquisitionModule, SignalModule):
             if self.running_state in ["paused_continuous", "paused_single"]:
                 await self._resume_event.wait()
                 self._resume_excitation()
+                await self._settle_async()
             y, amp = await self._point_async(self.current_point, min_delay_ms)
             if self.is_zero_span():
                 now = timeit.default_timer()
@@ -667,9 +710,8 @@ class NetworkAnalyzer(AcquisitionModule, SignalModule):
 
     def _remaining_time(self):
         """Remaining time in seconds until current point is ready"""
-        # implement here the extra waiting at the beginning
-        time_per_point = 3 * self.time_per_point if self.current_point == 0 else self.time_per_point
-        return time_per_point - (timeit.default_timer() - self._time_last_point)
+        # the first point needs no extra time: _settle_async waits before it
+        return self.time_per_point - (timeit.default_timer() - self._time_last_point)
 
     def _prepare_averaging(self):
         super()._prepare_averaging()

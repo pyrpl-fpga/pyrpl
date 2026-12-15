@@ -23,8 +23,13 @@ output selected in :code:`output_direct`.
   20 Hz span.
 * :attr:`~pyrpl.software_modules.network_analyzer.NetworkAnalyzer.rbw` is
   the cutoff frequency of the low-pass filter after demodulation. Furthermore,
-  the time :math:`\tau` spent to record each point is
-  :math:`\tau =` :code:`average_per_point` / :code:`rbw`.
+  the time :math:`\\tau` spent to record each point is
+  :math:`\\tau =` (:code:`sleeptimes` + :code:`average_per_point`) / :code:`rbw`.
+* :attr:`~pyrpl.software_modules.network_analyzer.NetworkAnalyzer.sleeptimes`
+  is the time, in units of 1 / :code:`rbw`, that each point waits for the
+  filters to settle before the averaging starts. Each point keeps a fraction
+  of its difference with the previous point: about 3.5 % for the default
+  0.5, 0.015 % for 1.5. Increase it to measure sharp resonances.
 * :attr:`~pyrpl.software_modules.network_analyzer.NetworkAnalyzer.average_per_point`:
   Each point is averaged inside the FPGA before being retrieved by the
   client computer that runs PyRPL. You should increase this parameter or
@@ -109,7 +114,7 @@ class NaWidget(AcquisitionModuleWidget):
             ("Channels", ["input", "output_direct"]),
             ("Frequency", ["start_freq", "stop_freq", "points", "logscale"]),
             ("Setup", ["amplitude", "acbandwidth", "display_unit"]),
-            ("Averaging", ["average_per_point", "rbw"]),
+            ("Averaging", ["average_per_point", "rbw", "sleeptimes"]),
             ("Auto-bandwidth", ["auto_bandwidth", "q_factor_min"]),
             (
                 "Auto-amplitude",

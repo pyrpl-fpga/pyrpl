@@ -287,6 +287,28 @@ def require_fpga_capabilities(request):
         )
 
 
+@pytest.fixture
+def make_widget():
+    """
+    Returns a function that creates the widget of a module, and destroys the
+    widgets after the test. A remaining widget stays connected to the signals
+    of its module: a network analyzer widget, for instance, redraws its curve
+    at each point of the later scans and slows them down.
+    """
+    from qtpy import QtCore
+
+    widgets = []
+
+    def make(module):
+        widgets.append(module._create_widget())
+        return widgets[-1]
+
+    yield make
+    for widget in widgets:
+        widget.deleteLater()
+    QtCore.QCoreApplication.sendPostedEvents(None, QtCore.QEvent.Type.DeferredDelete)
+
+
 # output_direct values that connect a module to a DAC output
 _DRIVING_OUTPUT = ("out1", "out2", "both")
 
