@@ -1023,6 +1023,16 @@ class RedPitaya:
                 insertion_index = attributes.index("frequency") + 1
                 attributes[insertion_index:insertion_index] = vco_attributes
                 setattr(module, attribute_list_name, attributes)
+        if (
+            cls.__name__ == "Iq"
+            and "iq_cordic_gain" in self.fpga_profile.capabilities
+            and name in self.fpga_profile.hardware.get("iq_cordic_modules", [])
+        ):
+            for attribute_list_name in ("_setup_attributes", "_gui_attributes"):
+                attributes = list(getattr(module, attribute_list_name))
+                insertion_index = attributes.index("output_signal") + 1
+                attributes[insertion_index:insertion_index] = ["cordic_gain"]
+                setattr(module, attribute_list_name, attributes)
         if cls.__name__ == "Iq":
             # Register value 2 is the integrated CORDIC phase only for the
             # named IQs. Configure every instance explicitly because the

@@ -35,6 +35,13 @@ def missing_capability(module, regkey, capabilities):
             and capability not in capabilities
         ):
             return capability
+    if (
+        type(module).__name__ == "Iq"
+        and regkey == "cordic_gain"
+        and "cordic_gain" not in module._setup_attributes
+    ):
+        # only IQ0/IQ1 of the CORDIC profiles with the capability have it
+        return "iq_cordic_gain (in this IQ module)"
     return None
 
 

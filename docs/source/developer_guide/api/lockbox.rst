@@ -32,7 +32,11 @@ system, selected with ``p.lockbox.classname``. It contains:
   stages in order, each for its ``duration``; the last stage stays active.
   Changes of the last stage apply immediately while locked.
 * ``gain_optimizer``: while locked, adjusts the ``gain_factor`` of the last
-  stage to minimize the rms of its input.
+  stage to minimize the rms of its input. Each cycle (``cycle_duration``)
+  applies the center gain factor times ``1 ± amplitude`` in turn and measures
+  the rms over the last ``measurement_time``; ``unity_gain_frequency`` sets how
+  fast the center follows, and ``plot`` shows the rms and the gain factors
+  while it runs.
 
 The class of each input and output can be changed at runtime:
 ``input_classes`` and ``output_classes`` map each signal name to a class
@@ -124,7 +128,8 @@ are in the same folder.
 an IQ module: ``Pll`` tunes the oscillator that produces the signal through
 an analog or PWM output, ``VcoPll`` tunes the local oscillator itself through
 the VCO of the IQ modules (``cordic_vco`` profile). Their input measures the
-phase with the CORDIC phase detector (``cordic`` profiles), the demodulated
+phase with the CORDIC phase detector (``cordic`` profiles, whose
+``cordic_gain`` trades range for resolution), the demodulated
 quadrature, or the phase-frequency detector of the IQ modules (``pfd``),
 and their outputs design the PID gains for a free oscillator or for a
 resonator of given half-width in the loop. Slower actuators with a larger

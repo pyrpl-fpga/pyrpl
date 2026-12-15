@@ -19,10 +19,13 @@ The variable of both models is the phase of the signal relative to the LO,
 in ``setpoint_unit`` (deg, rad or turn). A ``PllInput`` measures it with one
 of three detectors of its IQ module (``detector``):
 
-- ``"cordic"``: unwrapped phase, 0.5 V per turn over +-2 turns, independent of
-  the signal amplitude. Only IQ0 and IQ1 of the CORDIC profiles have it. It
-  takes the phase of the demodulated quadratures: ``quadrature_factor``
-  keeps them between their resolution and their saturation.
+- ``"cordic"``: unwrapped phase, independent of the signal amplitude. Only
+  IQ0 and IQ1 of the CORDIC profiles have it. It takes the phase of the
+  full-width demodulated quadratures (``quadrature_factor`` does not matter).
+  ``cordic_gain`` sets the scale: 0.5 V * cordic_gain per turn, over
+  +-2 / cordic_gain turns around the setpoint (the phase register of the IQ
+  module brings the setpoint near 0), with a resolution of
+  2**-12 / cordic_gain turn. A new phase every 136 ns.
 - ``"quadrature"``: the demodulated quadrature,
   amplitude * sin(phase - quadrature_phase). Any IQ module. The amplitude is
   measured by ``calibrate()``, the slope depends on it, and the capture
@@ -128,6 +131,7 @@ class PllInput(InputSignal):
     _gui_attributes = [
         "input_signal",
         "detector",
+        "cordic_gain",
         "bandwidth",
         "quadrature_factor",
         "quadrature_phase",
@@ -136,10 +140,14 @@ class PllInput(InputSignal):
     ]
     _setup_attributes = _gui_attributes
 
-    # DSP signal per turn of phase
+    # DSP signal per turn of phase (cordic: at cordic_gain 1)
     _VOLTS_PER_TURN = {"cordic": 0.5, "pfd": 2.0**-13}
     # lock points are kept this far (turns) from the end of the detector range
+    # (cordic: at cordic_gain 1)
     _TURN_LIMIT = {"cordic": 1.75, "pfd": 8000.0}
+    # the IQ module shifts the measured phase in steps of 1/8192 turn (its
+    # sine table), so that the setpoint of the cordic detector is near 0
+    _PHASE_STEPS_PER_TURN = 2**13
     # the sampler reads the DSP signals in units of 1 / (2**13 - 1) V, the PID
     # setpoint register (and the scales above) in units of 1 / 2**13 V
     _SAMPLER_SCALE = (2**13 - 1) / 2**13
@@ -151,16 +159,22 @@ class PllInput(InputSignal):
         doc="Phase detector: 'cordic' (IQ0/IQ1 of the CORDIC profiles), "
         "'quadrature' (any IQ module) or 'pfd' (IQ modules without CORDIC).",
     )
+    cordic_gain = SelectProperty(
+        options=[2**shift for shift in range(7)],
+        default=1,
+        call_setup=True,
+        doc="Detector 'cordic': scale of the phase, 0.5 V * cordic_gain per "
+        "turn. The detector saturates beyond +-2 / cordic_gain turns from "
+        "the setpoint; its resolution is 2**-12 / cordic_gain turn. The PID "
+        "gains scale by 1 / cordic_gain.",
+    )
     bandwidth = PllBandwidthProperty(call_setup=True)
     quadrature_factor = IqQuadratureFactorProperty(
         default=1.0,
         call_setup=True,
-        doc="Gain of the demodulated quadratures (not used by pfd). The "
-        "quadrature detector outputs one; the cordic detector converts both "
-        "into the phase, which does not depend on their amplitude as long as "
-        "they neither saturate (1 V) nor are lost in their resolution "
-        "(0.12 mV). Their amplitude is quadrature_factor * (signal "
-        "amplitude) / 2: e.g. 10 for a 75 mV signal (0.375 V).",
+        doc="Gain of the demodulated quadrature of the quadrature detector "
+        "(cordic and pfd do not use it): its amplitude is quadrature_factor "
+        "* (signal amplitude) / 2, at most 1 V, with a resolution of 0.12 mV.",
     )
     quadrature_phase = PhaseProperty(
         call_setup=True,
@@ -182,6 +196,9 @@ class PllInput(InputSignal):
         # turns added to the setpoint: the lock point is the one nearest the
         # current phase (see _setpoint_signal)
         self._turn_offset = 0
+        # cordic: phase [turns] subtracted from the measured phase by the
+        # phase register of the IQ module, the setpoint rounded to its steps
+        self._center = 0.0
         super().__init__(parent, name=name)
 
     # IQ modules and detectors
@@ -265,7 +282,7 @@ class PllInput(InputSignal):
             amplitude=self.drive_amplitude,
             # the phase register adds to the measured phase: the quadrature
             # is amplitude * cos(phase + register)
-            phase=-90.0 - self.quadrature_phase if self.detector == "quadrature" else 0.0,
+            phase=self._iq_phase(),
             bandwidth=self.bandwidth,
             acbandwidth=frequency / 128.0,
             quadrature_factor=self.quadrature_factor,
@@ -296,7 +313,49 @@ class PllInput(InputSignal):
         iq.setup(**settings)
         if self.detector == "pfd":
             self._reset_pfd()
+        if "cordic_gain" in iq._setup_attributes:
+            iq.cordic_gain = self._effective_cordic_gain()  # also restarts the turn count
         self._turn_offset = 0
+
+    def _iq_phase(self):
+        """Phase register [deg] of the IQ module for the detector."""
+        if self.detector == "quadrature":
+            return -90.0 - self.quadrature_phase
+        if self.detector == "cordic":
+            return -360.0 * self._center
+        return 0.0
+
+    def _effective_cordic_gain(self):
+        """cordic_gain if the IQ module of the detector has it, else 1."""
+        iq = getattr(self, "_iq", None)
+        if self.detector == "cordic" and iq is not None and "cordic_gain" in iq._setup_attributes:
+            return self.cordic_gain
+        return 1
+
+    def _volts_per_turn(self):
+        if self.detector == "cordic":
+            return self._VOLTS_PER_TURN["cordic"] * self._effective_cordic_gain()
+        return self._VOLTS_PER_TURN[self.detector]
+
+    def _turn_limit(self):
+        if self.detector == "cordic":
+            return self._TURN_LIMIT["cordic"] / self._effective_cordic_gain()
+        return self._TURN_LIMIT[self.detector]
+
+    def _center_on(self, target):
+        """Shift the measured phase of the cordic detector by the phase step
+        nearest target [turns], so that the lock point is near 0."""
+        steps = self._PHASE_STEPS_PER_TURN
+        center = np.round(target * steps) / steps
+        change = abs(center - self._center)
+        if change > 0:
+            self._center = float(center)
+            self.iq.phase = self._iq_phase()
+        # Restart the turn count in [-0.5, 0.5) turn: with a gain, the only
+        # lock point in range is the central one; at gain 1 after a large
+        # shift, which the count could take for a turn.
+        if self._effective_cordic_gain() > 1 or change > 0.2:
+            self.iq.cordic_gain = self._effective_cordic_gain()
 
     def _reset_pfd(self):
         self.iq.pfd_on = False
@@ -317,8 +376,12 @@ class PllInput(InputSignal):
     # model
     @property
     def plot_range(self):
-        half_turn = 0.5 * self.lockbox._unit_in_setpoint_unit("turn")
-        return np.linspace(-half_turn, half_turn, 201)
+        unit = self.lockbox._unit_in_setpoint_unit("turn")
+        if self.detector == "cordic":
+            # the range of the detector around the setpoint
+            half = min(0.5, 2.0 / self._effective_cordic_gain())
+            return np.linspace(self._center - half, self._center + half, 201) * unit
+        return np.linspace(-0.5 * unit, 0.5 * unit, 201)
 
     def _turns(self, phase):
         return np.asarray(phase, dtype=float) * self.lockbox._setpoint_unit_in_unit("turn")
@@ -328,18 +391,34 @@ class PllInput(InputSignal):
         if self.detector == "quadrature":
             amplitude = self.calibration_data.amplitude
             return amplitude * np.sin(2 * np.pi * (turns - self.quadrature_phase / 360.0))
-        return (turns + self._turn_offset) * self._VOLTS_PER_TURN[self.detector]
+        # cordic: linear, also beyond the range of the detector, where it
+        # saturates, so that the slope does not depend on the lock point
+        center = self._center if self.detector == "cordic" else 0.0
+        return (turns + self._turn_offset - center) * self._volts_per_turn()
+
+    def is_locked(self, loglevel=logging.INFO, setpoint=None):
+        if self.detector == "cordic" and abs(self.mean) > 0.999:
+            self._logger.log(
+                loglevel,
+                "Not locked: input %s, the cordic detector saturates (%.4f V).",
+                self.name,
+                self.mean,
+            )
+            return False
+        return super().is_locked(loglevel=loglevel, setpoint=setpoint)
 
     def _setpoint_signal(self, setpoint):
         """The cordic and pfd detectors unwrap the phase: the lock point is
         the setpoint plus the number of turns that brings it nearest the
         current phase."""
         if self.detector in self._VOLTS_PER_TURN:
-            volts_per_turn = self._VOLTS_PER_TURN[self.detector]
+            target = float(self._turns(setpoint))
+            if self.detector == "cordic":
+                self._center_on(target)
+                target -= self._center
             if self.detector == "pfd" and abs(self._read_signal()) > 0.9:
                 self._reset_pfd()  # saturated counter
-            current = self._read_signal() / volts_per_turn
-            target = float(self._turns(setpoint))
+            current = self._read_signal() / self._volts_per_turn()
             if self.detector == "pfd" and abs(target - np.round(target)) > 1e-3:
                 self._logger.warning(
                     "Input %s: the pfd detector locks at whole turns only (the "
@@ -351,7 +430,7 @@ class PllInput(InputSignal):
                     self.lockbox.setpoint_unit,
                 )
             offset = int(np.round(current - target))
-            limit = self._TURN_LIMIT[self.detector]
+            limit = self._turn_limit()
             while target + offset > limit:
                 offset -= 1
             while target + offset < -limit:

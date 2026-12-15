@@ -144,6 +144,22 @@ readbacks. IQ2 retains the legacy PFD and its `iq2_2` quadrature output for the
 network and spectrum analyzers. The standalone CORDIC remains available for
 the requested independently routed `in1`/`in2` use case.
 
+The IQ CORDICs (`rtl/red_pitaya_iq_cordic_block.v`) take the full-width (24-bit)
+filtered quadratures, before `quadrature_factor` and the 14-bit saturation:
+their resolution does not depend on the signal amplitude. They are iterative,
+one CORDIC iteration per clock cycle, with a 20-bit angle: a new phase every
+17 cycles (136 ns), computed from the sum of I and Q over these 17 cycles, so
+that the decimation does not alias the quadratures. The output changes 36
+cycles after the first sample of a window enters (about 37 cycles of effective
+delay from the IQ input, `iq._cordic_delay`). `iq.cordic_gain` (register
+`0x15C`, 1 to 64) multiplies the phase on the DSP bus: 0.5 V * cordic_gain per
+turn, saturating beyond +-2 / cordic_gain turns, down to 2**-18 turn per count.
+The IQ phase register shifts the measured phase, which brings a lock point
+near 0. Writing `cordic_gain` restarts the turn counter in [-0.5, 0.5) turn.
+They replaced 9-stage pipelined CORDICs fed by the 14-bit quadratures: the
+`cordic_vco` build went from 14190 to 14127 LUTs and from 10717 to 10447
+registers.
+
 All three IQ modulators in `cordic` and `cordic_vco` register their second
 multiplier products before the final addition. This adds one 8 ns cycle to the
 remodulated/direct IQ output; the profile timing metadata includes that cycle.
@@ -182,9 +198,10 @@ the independent `paused` and `pause_gains` software controls. Configure the
 selected expansion pin as an HK input for normal external use.
 
 The CORDIC exposes the read-only ABI signature `0x434F5202`: the upper three
-bytes spell `COR` and the low byte is register-map revision 2. PyRPL checks
-this value after loading the profile so incompatible CORDIC logic is detected
-before its registers are used.
+bytes spell `COR` and the low byte is register-map revision 2. The IQ
+CORDICs expose `0x434F5204` at IQ address `0x244` (revision 4: full-width
+inputs and `cordic_gain`). PyRPL checks these values after loading the profile
+so incompatible CORDIC logic is detected before its registers are used.
 
 Run the standalone RTL testbench on Windows with:
 
@@ -193,10 +210,13 @@ cd pyrpl\fpga
 run_cordic_tb.bat
 ```
 
-The script compiles the CORDIC and its SystemVerilog testbench with Vivado
-2024.2, elaborates `red_pitaya_cordic_block_tb`, and runs it in batch mode.
-Generated simulator files remain under `build\cordic_sim`; success is reported
-as `CORDIC_TEST_PASS` followed by `CORDIC RTL simulation passed.`
+The script compiles both CORDICs and their SystemVerilog testbenches with
+Vivado 2024.2, then elaborates and runs `red_pitaya_cordic_block_tb` (standalone
+CORDIC) and `red_pitaya_iq_cordic_block_tb` (IQ CORDIC: quadrants, gains,
+saturation, unwrapping, restart, latency, window sum) in batch mode. Generated
+simulator files remain under `build\cordic_sim`; success is reported as
+`CORDIC_TEST_PASS` and `IQ_CORDIC_TEST_PASS` followed by
+`CORDIC RTL simulations passed.`
 
 The arithmetic datapath has a corresponding standalone test:
 

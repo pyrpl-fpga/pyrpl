@@ -660,8 +660,8 @@ class TestFabryPerotLogic:
         )
         monkeypatch.setattr(GainOptimizerLoop, "time", property(lambda loop: float(loop.n)))
         optimizer = lockbox.gain_optimizer
-        # a long interval: the cycles are run by hand, not by the timer
-        optimizer.setup(interval=10.0, amplitude=0.05, unity_gain_frequency=0.05, plot=False)
+        # long cycles: the cycles are run by hand, not by the timer
+        optimizer.setup(cycle_duration=10.0, amplitude=0.05, unity_gain_frequency=0.05, plot=False)
         try:
             assert optimizer.start()
             loop = optimizer.loop
@@ -675,12 +675,42 @@ class TestFabryPerotLogic:
         assert stage.gain_factor == pytest.approx(-2.0, rel=0.02)  # the optimized value stays
         stage.gain_factor = 1.0
 
+    def test_gain_optimizer_plots(self, fabry_perot, monkeypatch):
+        """Each cycle appends a point to the rms, applied and center curves of
+        the plot window (PlotWindow.append used to fail, and the error was
+        only logged: the plot stayed empty)."""
+        lockbox = fabry_perot.lockbox
+        stage = lockbox.sequence[-1]
+        stage.gain_factor = -1.0
+        monkeypatch.setattr(type(lockbox), "is_locked_and_final", lambda self, loglevel=0: True)
+        monkeypatch.setattr(GainOptimizerLoop, "relative_rms", lambda loop: 1.0)
+        optimizer = lockbox.gain_optimizer
+        optimizer.setup(cycle_duration=10.0, amplitude=0.05, plot=True)
+        try:
+            assert optimizer.start()
+            loop = optimizer.loop
+
+            def points():
+                curves = loop.plot.curves
+                return {name: len(curve.getData()[1]) for name, curve in curves.items()}
+
+            loop.main_loop()  # the timer may already have run a cycle
+            before = points()
+            assert set(before) == {"rms", "applied", "center"}
+            for _ in range(3):
+                loop.main_loop()
+            assert points() == {name: n + 3 for name, n in before.items()}
+        finally:
+            optimizer.stop()
+            optimizer.plot = False
+        stage.gain_factor = 1.0
+
     def test_gain_optimizer_needs_a_lock(self, fabry_perot, monkeypatch):
         lockbox = fabry_perot.lockbox
         stage = lockbox.sequence[-1]
         stage.gain_factor = -1.0
         optimizer = lockbox.gain_optimizer
-        optimizer.setup(interval=10.0, amplitude=0.1, plot=False)
+        optimizer.setup(cycle_duration=10.0, amplitude=0.1, plot=False)
         lockbox.unlock()
         assert not optimizer.start()
         locked = [True]
@@ -1091,7 +1121,7 @@ class TestFabryPerotSimulator:
         and stops by itself when the lock is lost."""
         optimizer = lockbox.gain_optimizer
         optimizer.setup(
-            interval=0.1,
+            cycle_duration=0.1,
             amplitude=0.1,
             unity_gain_frequency=0.1,
             measurement_time=0.01,
@@ -1282,7 +1312,25 @@ class TestPllLogic:
                 assert phase.expected_signal(360.0) - phase.expected_signal(0.0) == pytest.approx(
                     0.5
                 )
+            if "iq_cordic_gain" in pll.rp.fpga_profile.capabilities:
+                phase.cordic_gain = 16
+                assert phase.iq.cordic_gain == 16
+                assert phase.expected_slope(0.0) == pytest.approx(8.0 / 360.0)
+                # the phase register of the IQ module brings the setpoint to 0,
+                # in steps of 1/8192 turn: the detector range is +-45 deg
+                assert phase._setpoint_signal(-90.0) == pytest.approx(0.0, abs=1e-9)
+                assert phase.iq.phase == pytest.approx(90.0, abs=1e-3)
+                assert phase.expected_signal(-90.0) == pytest.approx(0.0, abs=1e-9)
+                assert phase.expected_signal(-80.0) == pytest.approx(80.0 / 360.0)
+                assert phase._setpoint_signal(10.0) == pytest.approx(
+                    8.0 * (10.0 / 360.0 - np.round(10.0 / 360.0 * 2**13) / 2**13), abs=1e-9
+                )
+                assert phase.iq.phase == pytest.approx(360.0 - 360.0 * 228 / 2**13, abs=1e-3)
+                assert phase.plot_range[[0, -1]] == pytest.approx(
+                    360.0 * 228 / 2**13 + np.array([-45.0, 45.0])
+                )
         finally:
+            phase.cordic_gain = 1
             phase.detector = phase.detector_options[0]
 
     def test_frequency_output_design(self, pll):
@@ -1687,6 +1735,36 @@ class TestPllOscillator:
         assert lockbox.inputs.phase.iq.vco_on  # until the output is disconnected
         pyrpl.lockbox.classname = "Pll"
         assert not pyrpl.rp.iq1.vco_on and not pyrpl.rp.iq2.vco_on
+
+    def test_cordic_gain_locks_far_from_zero(self, hardware_session, oscillator):
+        """With cordic_gain 16, the detector covers +-45 deg around the
+        setpoint: the phase register of the IQ module centers it on -100 deg
+        (test_iq_cordic_gain_and_phase_register checks the sign of that
+        register). The lock point is the same as with gain 1."""
+        pyrpl = hardware_session.pyrpl
+        if "iq_cordic_gain" not in pyrpl.rp.fpga_profile.capabilities:
+            pytest.skip("FPGA profile lacks capability iq_cordic_gain")
+        lockbox, output = _setup_pll(pyrpl, "VcoPll")
+        phase = lockbox.inputs.phase
+        oscillator.start(20.0)
+        try:
+            lockbox.lock(setpoint=-100.0)
+            assert _wait_for(lockbox.is_locked, timeout=5.0)
+            assert _locked_phase(lockbox, -100.0) == pytest.approx(0.0, abs=2.0)
+            reference = phase.iq.cordic_phase + phase._center  # turns, gain 1
+            phase.cordic_gain = 16
+            lockbox.lock(setpoint=-100.0)
+            assert _wait_for(lockbox.is_locked, timeout=5.0)
+            assert phase.iq.cordic_gain == 16
+            assert phase.iq.phase == pytest.approx(100.0, abs=0.1)
+            assert _locked_phase(lockbox, -100.0) == pytest.approx(0.0, abs=0.2)
+            # same phase between the oscillator and the LO as at gain 1
+            locked = phase.iq.cordic_phase + phase._center
+            assert 360.0 * (locked - reference) == pytest.approx(0.0, abs=2.0)
+            offset = OSC_VCO_RANGE * pyrpl.rp.sampler.stats(output.pid.name, t=0.2)[0]
+            assert offset == pytest.approx(20.0, abs=0.1)
+        finally:
+            phase.cordic_gain = 1
 
     def test_quadrature_calibration_and_lock(self, hardware_session, oscillator):
         pyrpl = hardware_session.pyrpl

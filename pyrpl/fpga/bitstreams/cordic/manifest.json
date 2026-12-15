@@ -6,6 +6,7 @@
     "cordic",
     "cordic_iq_pair",
     "iq_cordic",
+    "iq_cordic_gain",
     "iq",
     "pid",
     "three_pids",
@@ -46,7 +47,7 @@
     "iq": {
       "_delay": 8,
       "_quadrature_delay": 4,
-      "_cordic_delay": 14
+      "_cordic_delay": 37
     },
     "networkanalyzer": {
       "_delay": 4.0
@@ -80,11 +81,11 @@
       "iq0",
       "iq1"
     ],
-    "iq_cordic_abi": 1129271811
+    "iq_cordic_abi": 1129271812
   },
   "bitstream": {
     "filename": "red_pitaya.bin",
-    "sha256": "7dd4376ce8e6f57f67a09f8e867aef00a68acada3181d53cdd8ce810196e02f2"
+    "sha256": "40149ebf2005df9273339b30c6df8b2c9374c697704a600413fe9584183713c0"
   },
   "dtbo": {
     "filename": "red_pitaya.dtbo",

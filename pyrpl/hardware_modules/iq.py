@@ -234,6 +234,17 @@ from .dsp import InputSelectRegister
 from .filter import FilterModule
 
 
+class CordicPhaseRegister(FloatRegister):
+    """Unwrapped phase of the integrated CORDIC [turns]. The register holds
+    the phase times 2**(cordic_gain register)."""
+
+    def to_python(self, obj, value):
+        turns = super().to_python(obj, value)
+        if obj is not None:
+            turns /= obj._cordic_gain_factor()
+        return turns
+
+
 class IqGain(FloatProperty):
     """descriptor for the gain of the Iq module"""
 
@@ -299,7 +310,10 @@ class Iq(FilterModule):
     _delay = 7  # bare delay of IQ module with no filters set (cycles)
     _quadrature_delay = 4
     _vco_delay = 3
-    _cordic_delay = 14  # input -> filtered I/Q (4) -> CORDIC phase (10)
+    # input -> full-width filtered I/Q (1) -> CORDIC phase (36): a new phase
+    # every 17 cycles, from the mean of I and Q over 17 cycles. 36 cycles from
+    # the middle of a window to the middle of the 17 cycles that show its phase.
+    _cordic_delay = 37
 
     _output_signals = sorted_dict(quadrature=0, output_direct=1, pfd=2, off=3, quadrature_hf=4)
 
@@ -404,7 +418,7 @@ class Iq(FilterModule):
         norm=_SIGNALBITS,
         doc="value of the pfd integral [volts]",
     )
-    cordic_phase = FloatRegister(
+    cordic_phase = CordicPhaseRegister(
         0x150,
         # the FPGA sign-extends the 14-bit phase to 32 bits in CORDIC
         # profiles: as a 14-bit register, negative phases read about 2**20
@@ -413,6 +427,18 @@ class Iq(FilterModule):
         doc="unwrapped CORDIC phase [turns] (IQ0/IQ1 in CORDIC profiles)",
     )
     cordic_abi_version = IntRegister(0x244)
+    cordic_gain = SelectRegister(
+        0x15C,
+        options={2**shift: shift for shift in range(7)},
+        doc="Gain of the CORDIC phase (IQ0/IQ1 in CORDIC profiles): the DSP "
+        "signal is 0.5 V * cordic_gain per turn and saturates beyond "
+        "+-2 / cordic_gain turns. Writing it restarts the turn count in "
+        "[-0.5, 0.5) turn. The phase register shifts the measured phase.",
+    )
+
+    def _cordic_gain_factor(self):
+        """2**(cordic_gain register), read without the cached option."""
+        return 2 ** min(self._read(0x15C) & 0x7, 6)
 
     @property
     def cordic_phase_radians(self):

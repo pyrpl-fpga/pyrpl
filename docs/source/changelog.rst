@@ -21,7 +21,11 @@ FPGA
   several boards on the same edge (``trigger_source``, ``trigger_pin``); see
   :doc:`user_guide/board_synchronization`
 - add a CORDIC phase detector, standalone and integrated in IQ0 and IQ1, with
-  its widget (``cordic`` and ``cordic_vco`` profiles)
+  its widget (``cordic`` and ``cordic_vco`` profiles). The CORDICs of IQ0 and
+  IQ1 take the full-width quadratures (before ``quadrature_factor``) and
+  compute the phase with a 20-bit angle every 136 ns, from the mean of I and Q
+  over that time; ``iq.cordic_gain`` (1 to 64) scales the phase on the DSP
+  bus, down to 2**-18 turn per count
 - add voltage-controlled oscillators to the IQ modules (``vco_input``,
   ``vco_range``, ``vco_on``, ``cordic_vco`` profile)
 - add a two-input arithmetic module: polynomial, product and ratio, with its
@@ -79,6 +83,15 @@ Software
   outputs), and a stage that locks the ``OffloadOutput`` on the
   ``OffloadInput``: it brings the offloaded output to the ``target_voltage``
   of the input
+- lockbox ``Pll`` and ``VcoPll``, detector ``cordic``: ``cordic_gain``
+  multiplies the phase signal (finer resolution, smaller range); the phase
+  register of the IQ module brings the setpoint near 0
+- lockbox: the plot of the gain optimizer shows the rms of the error signal
+  and the gain factor (applied and center) in two labeled panels; the plots of
+  the loops (gain optimizer, software PID) stayed empty because of an error in
+  ``PlotWindow.append``. The cycle duration of the gain optimizer is renamed
+  ``cycle_duration`` (formerly ``interval``): a configuration saved with
+  ``interval`` falls back to the default 1 s
 - lockbox models can define the PID setpoint of an input
   (``InputSignal._setpoint_signal``), the loop gain outside the PID
   (``OutputSignal._external_loop_gain``) and the design of the PID gains

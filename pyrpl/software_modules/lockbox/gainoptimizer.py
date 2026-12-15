@@ -2,8 +2,9 @@
 
 While the lockbox is locked in the final stage of its sequence, the optimizer
 alternately multiplies the gain factor of that stage by 1 + amplitude and
-1 - amplitude, one value per cycle, and measures the rms of the error signal
-(the input of the final stage) produced by each value. The rms difference
+1 - amplitude, one value per cycle of cycle_duration, and measures the rms of
+the error signal (the input of the final stage) produced by each value, over
+the last measurement_time of the cycle. The rms difference
 between consecutive cycles, divided by the difference of the logarithms of
 the gain factors applied, is the slope of the rms with respect to log|gain|.
 An integrator moves the gain factor against this slope, towards the minimum
@@ -27,9 +28,18 @@ from ...software_modules.lockbox import LockboxModule, LockboxPlotLoop
 
 
 class GainOptimizerLoop(LockboxPlotLoop):
-    """One cycle per interval: cycle n applies the gain factor
+    """One cycle per cycle_duration: cycle n applies the gain factor
     center * (1 + amplitude * (-1)**n) and measures the rms produced by the
     gain factor of cycle n - 1."""
+
+    _plot_title = "Gain optimizer"
+    _RMS_PANEL = "rms of the error signal (relative)"
+    _GAIN_PANEL = "gain factor of the final stage"
+    _plot_curves = {
+        "rms": ("c", _RMS_PANEL),
+        "applied": ("y", _GAIN_PANEL),
+        "center": ("r", _GAIN_PANEL),
+    }
 
     @property
     def optimizer(self):
@@ -75,7 +85,9 @@ class GainOptimizerLoop(LockboxPlotLoop):
         sign = 1.0 if self.n % 2 == 0 else -1.0
         self.stage.gain_factor = self.center_gain_factor * (1.0 + amplitude * sign)
         self._applied = [self._applied[-1], np.log(abs(self.stage.gain_factor))]
-        self.plotappend(b=rms, g=self.slope, r=self.center_gain_factor, y=self.stage.gain_factor)
+        self.plotappend(
+            **{"rms": rms, "applied": self.stage.gain_factor, "center": self.center_gain_factor}
+        )
 
     def teardown_loop(self):
         """Leave the final stage at the optimized gain factor."""
@@ -89,7 +101,7 @@ class GainOptimizer(LockboxModule):
     docstring)."""
 
     _setup_attributes = [
-        "interval",
+        "cycle_duration",
         "amplitude",
         "unity_gain_frequency",
         "measurement_time",
@@ -97,17 +109,37 @@ class GainOptimizer(LockboxModule):
     ]
     _gui_attributes = _setup_attributes + ["start", "stop"]
 
-    interval = FloatProperty(default=1.0, min=0.01, doc="Duration of one cycle [s].")
+    cycle_duration = FloatProperty(
+        default=1.0,
+        min=0.01,
+        doc="Duration [s] of one cycle, during which one modulated gain factor "
+        "is applied; the rms it produces is measured at the end of the cycle. "
+        "Longer than the settling time of the lock plus measurement_time.",
+    )
     amplitude = FloatProperty(
-        default=0.05, min=0.001, max=0.5, doc="Relative modulation of the gain factor."
+        default=0.05,
+        min=0.001,
+        max=0.5,
+        doc="Relative modulation of the gain factor: the cycles alternate "
+        "between center * (1 + amplitude) and center * (1 - amplitude).",
     )
     unity_gain_frequency = FloatProperty(
-        default=0.1, min=0, doc="Unity-gain frequency of the gain integrator [Hz]."
+        default=0.1,
+        min=0,
+        doc="Unity-gain frequency [Hz] of the integrator that moves the center "
+        "gain factor towards the minimum of the rms; well below "
+        "1 / cycle_duration.",
     )
     measurement_time = FloatProperty(
-        default=0.05, min=0.001, doc="Averaging time of each rms measurement [s]."
+        default=0.05,
+        min=0.001,
+        doc="Averaging time [s] of the rms, at the end of each cycle.",
     )
-    plot = BoolProperty(default=False, doc="Plot the rms and the gain factor in a window.")
+    plot = BoolProperty(
+        default=False,
+        doc="Plot the rms of the error signal and the gain factor (applied and "
+        "center) in a window while the optimizer runs.",
+    )
 
     _loop = None
 
@@ -130,7 +162,7 @@ class GainOptimizer(LockboxModule):
         self._loop = GainOptimizerLoop(
             parent=self,
             name="gainoptimizerloop",
-            interval=self.interval,
+            interval=self.cycle_duration,
             plot=self.plot,
         )
         return True
