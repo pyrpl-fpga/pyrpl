@@ -41,6 +41,10 @@ output selected in :code:`output_direct`.
 * :attr:`~pyrpl.software_modules.network_analyzer.NetworkAnalyzer.logscale`
   enables the use of a logarithmic scale for the frequency axis, resulting in
   a logarithmic distribution of the frequency points as well.
+* :attr:`~pyrpl.software_modules.network_analyzer.NetworkAnalyzer.unwrap_phase`
+  unwraps the plotted phase along the sweep: it continues beyond +-180 deg
+  (e.g. across a resonance or with a delay) instead of jumping by 360 deg.
+  Saved curves keep the complex response; the exported phase is unwrapped too.
 * :attr:`~pyrpl.software_modules.network_analyzer.NetworkAnalyzer.infer_open_loop_tf`
   applies the transformation :math:`T \\rightarrow \\frac{T}{1+T}` to the displayed
   transfer function to correct for the effect of a closed feedback loop
@@ -113,7 +117,7 @@ class NaWidget(AcquisitionModuleWidget):
         for label, wids in [
             ("Channels", ["input", "output_direct"]),
             ("Frequency", ["start_freq", "stop_freq", "points", "logscale"]),
-            ("Setup", ["amplitude", "acbandwidth", "display_unit"]),
+            ("Setup", ["amplitude", "acbandwidth", "display_unit", "unwrap_phase"]),
             ("Averaging", ["average_per_point", "rbw", "sleeptimes"]),
             ("Auto-bandwidth", ["auto_bandwidth", "q_factor_min"]),
             (
@@ -273,8 +277,10 @@ class NaWidget(AcquisitionModuleWidget):
             # if last update time was a long time ago,
             # update plot, otherwise we would spend more time plotting things
             # than acquiring data...
+            stop = min(self.CHUNK_SIZE * (current_chunk_index + 1), self.module.last_valid_point)
+            phase = self._phase(stop)  # once for all the chunks
             for chunk_index in range(last_chunk_index, current_chunk_index + 1):
-                self.update_chunk(chunk_index)  # eventually several chunks to redraw
+                self.update_chunk(chunk_index, phase)  # eventually several chunks to redraw
             self.last_updated_point = index
             self.last_updated_time = time()
 
@@ -288,7 +294,7 @@ class NaWidget(AcquisitionModuleWidget):
                 self._arrow_index = cur
                 self.arrow.setPos(xpos, self._magnitude(self.module.data_avg[cur], cur))
                 self.arrow.setVisible(visible)
-                self.arrow_phase.setPos(xpos, self._phase(self.module.data_avg[cur]))
+                self.arrow_phase.setPos(xpos, self._phase(cur + 1)[cur])
                 self.arrow_phase.setVisible(visible)
 
     def _magnitude(self, data, index=slice(None)):
@@ -301,19 +307,40 @@ class NaWidget(AcquisitionModuleWidget):
         else:
             self.plot_item.setTitle("Magnitude (dB)")
 
+    def redraw_chunks(self):
+        """redraws the whole curve (magnitude and phase) from the module data"""
+        if not self.chunks:
+            return
+        phase = self._phase(self.module.last_valid_point)
+        for chunk_index in range(len(self.chunks)):
+            self.update_chunk(chunk_index, phase)
+
     def display_unit_changed(self):
         """redraws the magnitude, and moves the arrow, in the new unit"""
         self.update_magnitude_title()
-        for chunk_index in range(len(self.chunks)):
-            self.update_chunk(chunk_index)
+        self.redraw_chunks()
         data = getattr(self.module, "data_avg", None)  # None before the first run
         index = self._arrow_index
         if data is not None and index < len(data):
             self.arrow.setPos(self.arrow.pos().x(), self._magnitude(data[index], index))
         self.plot_item.enableAutoRange(axis="y")
 
-    def _phase(self, data):
-        return np.angle(data, deg=True)
+    def unwrap_phase_changed(self):
+        """redraws the phase, wrapped or unwrapped, and moves its arrow"""
+        self.redraw_chunks()
+        data = getattr(self.module, "data_avg", None)  # None before the first run
+        index = self._arrow_index
+        if data is not None and index < len(data):
+            self.arrow_phase.setPos(self.arrow_phase.pos().x(), self._phase(index + 1)[index])
+        self.plot_item_phase.enableAutoRange(axis="y")
+
+    def _phase(self, stop):
+        """
+        Phase [deg] of the points data_avg[:stop], as plotted. The unwrapped
+        phase of a point depends on all the points before it: it is computed
+        from the start of the sweep, so that the chunks of the curve join.
+        """
+        return self.module.displayed_phase(self.module.data_avg[:stop])
 
     def update_attribute_by_name(self, name, new_value_list):
         super().update_attribute_by_name(name, new_value_list)
@@ -322,12 +349,17 @@ class NaWidget(AcquisitionModuleWidget):
             self.update_running_buttons()
         if name == "display_unit":
             self.display_unit_changed()
+        if name == "unwrap_phase":
+            self.unwrap_phase_changed()
         if name in ("start_freq", "stop_freq", "logscale"):
             self.update_points_maximum()
 
-    def update_chunk(self, chunk_index):
+    def update_chunk(self, chunk_index, phase=None):
         """
         updates curve # chunk_index with the data from the module
+
+        phase: the plotted phase of data_avg from the first point (see
+        _phase), to compute it only once when several chunks are redrawn.
         """
         while (
             len(self.chunks) <= chunk_index
@@ -349,7 +381,9 @@ class NaWidget(AcquisitionModuleWidget):
         data = self.module.data_avg[sl]
         x = np.real(self.module.data_x[sl])
         self.chunks[chunk_index].setData(x, self._magnitude(data, sl))
-        self.chunks_phase[chunk_index].setData(x, self._phase(data))
+        if phase is None or len(phase) < sl.stop:  # more points arrived meanwhile
+            phase = self._phase(sl.stop)
+        self.chunks_phase[chunk_index].setData(x, phase[sl])
 
     # def run_continuous_clicked(self):
     #    """

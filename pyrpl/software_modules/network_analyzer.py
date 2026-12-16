@@ -120,6 +120,10 @@ class NetworkAnalyzer(AcquisitionModule, SignalModule):
       signal near ``target_dbv``.
     - ``display_unit`` selects the unit of the magnitude in the GUI: dB, or
       the peak amplitude (Vpk) of the measured signal.
+    - With ``unwrap_phase=True``, the plotted (and exported) phase is
+      unwrapped along the sweep: it is continuous instead of jumping by 360
+      deg, e.g. across a resonance or a delay. ``displayed_phase(response)``
+      returns it.
     """
 
     AUTO_AMP_AVG = 20
@@ -143,6 +147,7 @@ class NetworkAnalyzer(AcquisitionModule, SignalModule):
         "auto_amp_min",
         "auto_amp_max",
         "display_unit",
+        "unwrap_phase",
     ]
     _setup_attributes = _gui_attributes
     trace_average = IntProperty(
@@ -214,6 +219,14 @@ class NetworkAnalyzer(AcquisitionModule, SignalModule):
         doc="Unit of the plotted magnitude: 'dB' is 20*log10 of the "
         "response relative to the output amplitude, 'Vpk' the peak "
         "amplitude of the response at the input in volts.",
+    )
+    unwrap_phase = BoolProperty(
+        default=False,
+        doc="Unwraps the plotted phase along the sweep: a jump of more than "
+        "180 deg between successive points is taken as a phase that keeps "
+        "turning, so the curve continues beyond +-180 deg instead of jumping "
+        "by 360 deg. The phase of the first point stays in [-180, 180] deg. "
+        "Only the plot and the exported phase change, not data_avg.",
     )
 
     def __init__(self, parent, name=None):
@@ -765,9 +778,22 @@ class NetworkAnalyzer(AcquisitionModule, SignalModule):
                 data.real,
                 data.imag,
                 20.0 * np.log10(np.abs(data) + sys.float_info.epsilon),
-                np.angle(data, deg=True),
+                self.displayed_phase(data),
             ],
         )
+
+    def displayed_phase(self, data):
+        """
+        Returns the phase in degrees of data, the points of a sweep from its
+        first point on: unwrapped along the sweep if unwrap_phase is True,
+        else in [-180, 180] deg.
+
+        The unwrapped phase of a point depends on all the points before it.
+        """
+        phase = np.angle(data)
+        if self.unwrap_phase:
+            phase = np.unwrap(phase)
+        return np.rad2deg(phase)
 
     def magnitude_in_display_unit(self, data, index=slice(None)):
         """
