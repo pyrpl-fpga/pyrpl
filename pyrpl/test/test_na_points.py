@@ -65,9 +65,9 @@ class TestNaPoints(TestPyrpl):
         na.setup(logscale=False, points=5001, start_freq=1e3, stop_freq=1e6)
         assert na.points == 5001
 
-    def test_widget_shows_and_enforces_the_limit(self, na):
+    def test_widget_shows_and_enforces_the_limit(self, na, make_widget):
         na.setup(start_freq=1e3, stop_freq=1e6, points=1001, logscale=False)
-        widget = na._create_widget()
+        widget = make_widget(na)
         points_widget = widget.attribute_widgets["points"]
         assert points_widget.label.text() == "points"
 

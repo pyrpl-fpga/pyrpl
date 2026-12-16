@@ -9,7 +9,7 @@ import sys
 
 import numpy as np
 import pyqtgraph as pg
-from qtpy import QtCore, QtWidgets
+from qtpy import QtCore, QtGui, QtWidgets
 
 from .. import pyrpl_utils
 from .spinbox import (
@@ -195,6 +195,62 @@ class StringAttributeWidget(BaseAttributeWidget):
 
     def _set_widget_value(self, new_value):
         self.widget.setText(new_value)
+
+
+class ReadOnlyStringAttributeWidget(StringAttributeWidget):
+    """
+    Widget for string values that only the module sets (e.g. a result): the
+    text can be selected and copied, not edited.
+
+    The field is at least min_chars characters wide (attribute of the property)
+    and widens to show its whole text.
+    """
+
+    def _make_widget(self):
+        super()._make_widget()
+        self.widget.setReadOnly(True)
+        self.widget.setMaximumWidth(16777215)  # QWIDGETSIZE_MAX: no 200 px cap
+        self._fit_text()
+
+    @staticmethod
+    def _advance(metrics, text):
+        """width of text (QFontMetrics.width before Qt 5.11)"""
+        if hasattr(metrics, "horizontalAdvance"):
+            return metrics.horizontalAdvance(text)
+        return metrics.width(text)
+
+    def _fit_text(self):
+        """Sets the minimum width of the field so that its text fits."""
+        # frame and margins: QLineEdit.sizeHint adds them to 17 times the
+        # width of 'x', rounded to pixels (not the width of 17 'x', which
+        # differs when the font has fractional widths)
+        x_width = self._advance(self.widget.fontMetrics(), "x")
+        padding = max(self.widget.sizeHint().width() - 17 * x_width, 0)
+        metrics = QtGui.QFontMetricsF(self.widget.font())
+        min_chars = getattr(self.attribute_descriptor, "min_chars", 20)
+        width = max(
+            self._advance(metrics, "x" * min_chars),
+            self._advance(metrics, self.widget.text()),
+        )
+        self.widget.setMinimumWidth(int(np.ceil(width)) + padding)
+
+    def _set_widget_value(self, new_value):
+        super()._set_widget_value(new_value)
+        self._fit_text()
+        self.widget.setCursorPosition(0)
+
+    @property
+    def widget_value(self):
+        return self._get_widget_value()
+
+    @widget_value.setter
+    def widget_value(self, v):
+        # updated even when it has the focus (it cannot be edited)
+        try:
+            self.widget.blockSignals(True)
+            self._set_widget_value(v)
+        finally:
+            self.widget.blockSignals(False)
 
 
 class TextAttributeWidget(StringAttributeWidget):

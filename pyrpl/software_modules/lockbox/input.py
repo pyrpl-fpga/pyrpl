@@ -388,6 +388,11 @@ class InputSignal(Signal):
             "class"
         )
 
+    def _setpoint_signal(self, setpoint):
+        """The PID setpoint [V] that locks this input at setpoint. Called by
+        the outputs each time they lock (or update a lock) on this input."""
+        return self.expected_signal(setpoint) + self.calibration_data._analog_offset
+
     def expected_slope(self, variable):
         """
         Returns the slope of the expected signal wrt variable at a given value
@@ -398,10 +403,12 @@ class InputSignal(Signal):
         df = self.expected_signal(variable + dx) - self.expected_signal(variable - dx)
         return df / 2 / dx
 
-    def is_locked(self, loglevel=logging.INFO):
-        """returns whether the input is locked at the current stage"""
+    def is_locked(self, loglevel=logging.INFO, setpoint=None):
+        """returns whether the input is locked at the setpoint of the current
+        stage, or at setpoint if given"""
         # supposed to be locked at this value
-        setpoint = self.lockbox.current_stage.setpoint
+        if setpoint is None:
+            setpoint = self.lockbox.current_stage.setpoint
         # current values
         actmean, actrms = self.mean, self.rms
         # get max, min of acceptable error signals

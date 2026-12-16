@@ -1243,7 +1243,7 @@ actuator, calibrates the error signals, then locks the system with a
 sequence of stages, each with its own input, setpoint and gain. It
 computes the PID gains from a model of the system, selected with
 ``classname``: for example ``FabryPerot``, ``HighFinesseFabryPerot``,
-``Interferometer``, ``PdhInterferometer``, ``Linear`` or ``Pll``.
+``Interferometer``, ``PdhInterferometer``, ``Linear``, ``Pll`` or ``VcoPll``.
 Selecting a model replaces the lockbox object, so get it again from
 ``p.lockbox`` afterwards. Let’s set it up for a Fabry-Perot cavity whose
 reflection is measured on input 1 and whose piezo is driven by output 1:

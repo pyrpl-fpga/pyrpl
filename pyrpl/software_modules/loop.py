@@ -144,55 +144,93 @@ class Loop(Module):
 
 
 class PlotWindow:
-    """makes a plot window where the x-axis is time since startup.
+    """A plot window whose x axis is the time since its creation [s].
 
-    append(color=value) adds new data to the plot for
-    color in (red, green).
+    Without curves, append(red=0.5, green=0.1) appends a point to the curve of
+    each color: the first letter of a keyword is the color (r, g, b, c, m, y,
+    w, k). append(0.5, 0.1) uses the colors in turn (former usage).
 
-    close() closes the plot"""
+    curves maps the name of each curve to (color, panel): append then takes
+    the names of the curves, e.g. append(**{"rms": 0.1}). Each panel is a row
+    of the window, with its title as the label of its y axis, and the names of
+    its curves in a legend.
 
-    def __init__(self, title="plotwindow"):
+    close() closes the window.
+    """
+
+    _defaultcolors = ["g", "r", "b", "y", "c", "m", "w", "k"]
+
+    def __init__(self, title="plotwindow", curves=None):
         self.win = pg.GraphicsLayoutWidget(title=title)
-        self.pw = self.win.addPlot()
+        self.win.setWindowTitle(title)
         self.curves = {}
+        self._curve_specs = dict(curves or {})
+        self._panels = {}
+        if self._curve_specs:
+            for _color, panel in self._curve_specs.values():
+                if panel not in self._panels:
+                    if self._panels:
+                        self.win.nextRow()
+                    plot = self.win.addPlot()
+                    plot.setLabel("left", panel)
+                    plot.setLabel("bottom", "time [s]")
+                    plot.addLegend()
+                    plot.showGrid(x=True, y=True, alpha=0.3)
+                    self._panels[panel] = plot
+            panels = list(self._panels.values())
+            for plot in panels[1:]:
+                plot.setXLink(panels[0])
+            self.pw = panels[0]
+        else:
+            self.pw = self.win.addPlot()
         self.win.show()
         self.plot_start_time = time()
 
-    _defaultcolors = ["g", "r", "b", "y", "c", "m", "o", "w"]
+    def _curve(self, key):
+        """The curve of a key of append (created at its first point)."""
+        if key not in self.curves:
+            if key in self._curve_specs:
+                color, panel = self._curve_specs[key]
+                self.curves[key] = self._panels[panel].plot(pen=color, name=key)
+            else:
+                self.curves[key] = self.pw.plot(pen=key)
+        return self.curves[key]
 
     def append(self, *args, **kwargs):
-        """
-        usage:
-            append(green=0.1, red=0.5, blue=0.21)
-        # former, now almost deprecated version:
-            append(0.5, 0.6)
-        """
-        for k in kwargs:
-            v = kwargs.pop(k)
-            kwargs[k[0]] = v
-        i = 0
-        for value in args:
-            while self._defaultcolors[i] in kwargs:
-                i += 1
-            kwargs[self._defaultcolors[i]] = value
+        """Append a point at the current time to each curve given (None:
+        no point)."""
+        if self._curve_specs:
+            points = dict(kwargs)
+        else:
+            # the first letter of a keyword is the color
+            points = {key[0]: value for key, value in kwargs.items()}
+            colors = (color for color in self._defaultcolors if color not in points)
+            for value in args:
+                points[next(colors)] = value
         t = time() - self.plot_start_time
-        for color, value in kwargs.items():
-            if value is not None:
-                if color not in self.curves:
-                    self.curves[color] = self.pw.plot(pen=color)
-                curve = self.curves[color]
-                x, y = curve.getData()
-                if x is None or y is None:
-                    x, y = np.array([t]), np.array([value])
-                else:
-                    x, y = np.append(x, t), np.append(y, value)
-                curve.setData(x, y)
+        for key, value in points.items():
+            if value is None:
+                continue
+            curve = self._curve(key)
+            x, y = curve.getData()
+            if x is None or y is None:
+                x, y = np.array([t]), np.array([float(value)])
+            else:
+                x, y = np.append(x, t), np.append(y, float(value))
+            curve.setData(x, y)
 
     def close(self):
         self.win.close()
 
 
 class PlotLoop(Loop):
+    """A Loop that plots in a PlotWindow (plot=True, the default), or through
+    the attribute plotter of its parent. Subclasses may name the window and
+    its curves with _plot_title and _plot_curves (see PlotWindow)."""
+
+    _plot_title = None
+    _plot_curves = None
+
     def __init__(self, *args, **kwargs):
         try:
             self.plot = kwargs.pop("plot")
@@ -203,7 +241,8 @@ class PlotLoop(Loop):
         except KeyError:
             self.plotter = None
         if self.plot and self.plotter is None:
-            self.plot = PlotWindow(title=self.name)
+            title = self._plot_title or kwargs.get("name", "plot")
+            self.plot = PlotWindow(title=title, curves=self._plot_curves)
         super().__init__(*args, **kwargs)
 
     def plotappend(self, *args, **kwargs):
@@ -212,7 +251,7 @@ class PlotLoop(Loop):
                 setattr(self.parent, self.plotter, (args, kwargs))
             else:
                 try:
-                    self.plot.append(**kwargs)
+                    self.plot.append(*args, **kwargs)
                 except Exception as e:
                     self._logger.error("Error occured during plotting in Loop %s: %s", self.name, e)
 

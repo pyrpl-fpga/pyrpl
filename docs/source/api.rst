@@ -267,6 +267,12 @@ from Python:
     # adjust the gain of the last stage to minimize the rms of its error signal
     lb.gain_optimizer.start()
 
+    # noise of the error signal of the last stage in setpoint_unit/sqrt(Hz),
+    # averaged over 10 Hz - 1 kHz (wait is in pyrpl.async_utils)
+    lb.gain_optimizer.setup(error_band_start=10, error_band_stop=1e3)
+    density = wait(lb.gain_optimizer.measure_lock_error())
+    frequencies, spectrum = lb.gain_optimizer.lock_error_spectrum
+
 Each output reserves a PID module only when it is first used (sweep, lock or
 offset). Changing ``classname`` stops the lock and disconnects the PIDs, IQ
 modules and DSP inputs used by the previous lockbox. Custom lockbox models are

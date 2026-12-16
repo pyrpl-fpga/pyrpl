@@ -476,15 +476,7 @@ class OutputSignal(Signal):
         if isinstance(input, str):  # used to be basestring
             input = self.lockbox.inputs[input]
 
-        # The total loop is composed of the pid and external components.
-        # The external parts are 1) the output with the predefined gain and 2)
-        # the input (error signal) with a setpoint-dependent slope.
-        # 1) model the output: dc_gain converted into units of setpoint_unit_per_V
-        output_unit = self.unit.split("/")[0]
-        external_loop_gain = self.dc_gain * self.lockbox._unit_in_setpoint_unit(output_unit)
-        # 2) model the input: slope comes in units of V_per_setpoint_unit,
-        # which cancels previous unit and we end up with a dimensionless ext. gain.
-        external_loop_gain *= input.expected_slope(setpoint)
+        external_loop_gain = self._external_loop_gain(input, setpoint)
 
         # we should avoid setting gains to infinity
         if external_loop_gain == 0:
@@ -500,9 +492,7 @@ class OutputSignal(Signal):
             self.pid.p = 0
             self.pid.i = 0
             self.pid.d = 0
-            self.pid.setpoint = (
-                input.expected_signal(setpoint) + input.calibration_data._analog_offset
-            )
+            self.pid.setpoint = input._setpoint_signal(setpoint)
             if self.extra_module != "None":
                 module = getattr(self.pyrpl.rp, self.extra_module)
                 module.input = input.signal()
@@ -552,12 +542,43 @@ class OutputSignal(Signal):
             else:
                 self.lockbox._signal_launcher.i_gain_ok.emit([self])
 
+    def _external_loop_gain(self, input, setpoint):
+        """Gain of the loop outside the PID, by which the full-loop gains p, i
+        and d are divided to give the PID gains (see _scaled_pid_gains).
+
+        The total loop is composed of the pid and external components. The
+        external parts are 1) the output with the predefined gain and 2) the
+        input (error signal) with a setpoint-dependent slope.
+        """
+        # 1) model the output: dc_gain converted into units of setpoint_unit_per_V
+        output_unit = self.unit.split("/")[0]
+        external_loop_gain = self.dc_gain * self.lockbox._unit_in_setpoint_unit(output_unit)
+        # 2) model the input: slope comes in units of V_per_setpoint_unit,
+        # which cancels previous unit and we end up with a dimensionless ext. gain.
+        return external_loop_gain * input.expected_slope(setpoint)
+
     def _setup_offset(self, offset):
         self.pid.ival = offset
 
     def _setup(self):
         # synchronize assisted_design parameters with p/i setting
         self._setup_ongoing = True
+        self._design_gains()
+        self._setup_ongoing = False
+        # re-enable lock/sweep/unlock with new parameters
+        if self.current_state == "sweep":
+            self.sweep()
+        elif self.current_state == "unlock":
+            self.unlock()
+        elif self.current_state == "lock":
+            self.lock()
+        # plot current transfer function
+        self.lockbox._signal_launcher.update_transfer_function.emit([self])
+
+    def _design_gains(self):
+        """With assisted_design, compute p and i from the desired unity-gain
+        frequency and the analog filter cutoff. Otherwise, compute these two
+        from p and i."""
         design_d = self.d if self.derivative_available else 0
         if self.assisted_design:
             self.p, self.i = self._assisted_pi_gains(
@@ -580,16 +601,6 @@ class OutputSignal(Signal):
                 self.analog_filter_cutoff,
                 frequency_correction=self._pid_model._frequency_correction,
             )
-        self._setup_ongoing = False
-        # re-enable lock/sweep/unlock with new parameters
-        if self.current_state == "sweep":
-            self.sweep()
-        elif self.current_state == "unlock":
-            self.unlock()
-        elif self.current_state == "lock":
-            self.lock()
-        # plot current transfer function
-        self.lockbox._signal_launcher.update_transfer_function.emit([self])
 
     ##############################
     # transfer function plotting #
@@ -615,13 +626,7 @@ class OutputSignal(Signal):
         at the specified stage.
         """
         input = self.lockbox.inputs[stage.input]
-
-        output_unit = self.unit.split("/")[0]
-        external_loop_gain = (
-            self.dc_gain
-            * input.expected_slope(stage.setpoint)
-            * self.lockbox._unit_in_setpoint_unit(output_unit)
-        )
+        external_loop_gain = self._external_loop_gain(input, stage.setpoint)
         p, i, d = self._scaled_pid_gains(
             self.p,
             self.i,

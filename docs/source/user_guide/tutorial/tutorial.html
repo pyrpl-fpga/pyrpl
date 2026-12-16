@@ -9476,7 +9476,7 @@ python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </sp
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<p>The lockbox (<code>p.lockbox</code>) automates the steps above: it sweeps the actuator, calibrates the error signals, then locks the system with a sequence of stages, each with its own input, setpoint and gain. It computes the PID gains from a model of the system, selected with <code>classname</code>: for example <code>FabryPerot</code>, <code>HighFinesseFabryPerot</code>, <code>Interferometer</code>, <code>PdhInterferometer</code>, <code>Linear</code> or <code>Pll</code>. Selecting a model replaces the lockbox object, so get it again from <code>p.lockbox</code> afterwards. Let's set it up for a Fabry-Perot cavity whose reflection is measured on input 1 and whose piezo is driven by output 1:</p>
+<p>The lockbox (<code>p.lockbox</code>) automates the steps above: it sweeps the actuator, calibrates the error signals, then locks the system with a sequence of stages, each with its own input, setpoint and gain. It computes the PID gains from a model of the system, selected with <code>classname</code>: for example <code>FabryPerot</code>, <code>HighFinesseFabryPerot</code>, <code>Interferometer</code>, <code>PdhInterferometer</code>, <code>Linear</code>, <code>Pll</code> or <code>VcoPll</code>. Selecting a model replaces the lockbox object, so get it again from <code>p.lockbox</code> afterwards. Let's set it up for a Fabry-Perot cavity whose reflection is measured on input 1 and whose piezo is driven by output 1:</p>
 </div>
 </div>
 </div>

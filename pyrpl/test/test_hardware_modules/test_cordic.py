@@ -74,7 +74,7 @@ def test_cordic_direct_iq_pairs(hardware_session):
     original_iqs = [iq.setup_attributes.copy() for iq in iqs]
 
     try:
-        assert all(iq.cordic_abi_version == 0x434F5203 for iq in iqs)
+        assert all(iq.cordic_abi_version == 0x434F5204 for iq in iqs)
         source.setup(
             waveform="dc",
             amplitude=0,
@@ -122,6 +122,78 @@ def test_cordic_direct_iq_pairs(hardware_session):
         source.setup_attributes = original_source
         for iq, setup in zip(iqs, original_iqs):
             iq.setup_attributes = setup
+
+
+@pytest.mark.requires_fpga("iq_cordic_gain")
+def test_iq_cordic_gain_and_phase_register(hardware_session):
+    """The phase register of an IQ module adds to its CORDIC phase, and
+    cordic_gain multiplies the phase on the DSP bus without changing
+    cordic_phase (turns).
+
+    The IQ module measures a static vector (a 20 mV DC input, the LO at
+    0 Hz). Centered with the phase register, at gain 64 (2**-18 turn per
+    count), each step of the phase register (1/8192 turn, 32 counts) is
+    resolved. The old CORDIC took the 14-bit quadratures, a few counts at
+    quadrature_factor 1, and resolved 1/4096 turn at best.
+    """
+    rp = hardware_session.rp
+    if isinstance(rp.client, DummyClient):
+        pytest.skip("requires real FPGA signal processing")
+    source = rp.asg0
+    iq = rp.iq1
+    original_source = source.setup_attributes.copy()
+    original_iq = iq.setup_attributes.copy()
+    phase_step = 360.0 / 2**13  # the sine table of the IQ module
+
+    def read_phase():
+        time.sleep(1e-3)
+        return iq.cordic_phase
+
+    try:
+        source.setup(
+            waveform="dc",
+            amplitude=0,
+            offset=0.02,
+            output_direct="off",
+            trigger_source="immediately",
+        )
+        iq.setup(
+            input="asg0",
+            frequency=0,
+            trigger_source="immediately",
+            bandwidth=0,
+            quadrature_factor=1,
+            output_signal="cordic",
+            cordic_gain=1,
+            gain=0,
+            amplitude=0,
+            phase=0,
+            output_direct="off",
+        )
+        iq.synchronize_iqs()
+        phase_0 = read_phase()
+        iq.phase = 10.0
+        step = np.angle(np.exp(2j * np.pi * (read_phase() - phase_0))) / (2 * np.pi)
+        # the phase register adds to the measured phase (PllInput relies on it)
+        assert step == pytest.approx(10.0 / 360.0, abs=1e-3)
+
+        center = phase_step * np.round(-360.0 * phase_0 / phase_step)
+        iq.cordic_gain = 64
+        phases = []
+        for k in range(5):
+            iq.phase = center + k * phase_step
+            iq.cordic_gain = 64  # restarts the turn count near 0
+            phases.append(read_phase())
+        phases = np.asarray(phases)
+        assert np.all(np.abs(phases) < 2.0 / 64)  # within the range at gain 64
+        # one step of the phase register: 32 counts of 2**-18 turn
+        assert np.diff(phases) * 2**18 == pytest.approx([32] * 4, abs=4)
+        # the DSP signal: 0.5 V * 64 per turn
+        signal = rp.sampler.iq1 * 8191 / 8192
+        assert signal == pytest.approx(32.0 * phases[-1], abs=2e-3)
+    finally:
+        source.setup_attributes = original_source
+        iq.setup_attributes = original_iq
 
 
 @pytest.mark.requires_fpga("cordic")

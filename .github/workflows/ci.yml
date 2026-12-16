@@ -157,16 +157,21 @@ jobs:
               pyrpl/test/test_hardware_modules/test_pid_na_iq.py
               pyrpl/test/test_registers.py
           - profile: cordic
+            # the PLL lockbox with the cordic detector, and VcoPll without a VCO
             tests: >-
               pyrpl/test/test_hardware_modules/test_cordic.py
               pyrpl/test/test_registers.py
+              pyrpl/test/test_lockbox.py::TestPllLogic
           - profile: cordic_vco
-            # the lockbox locks a cavity simulated with the VCO of the IQ modules
+            # the lockbox locks a cavity simulated with the VCO of the IQ
+            # modules, and the PLL lockboxes an oscillator emulated by iq0
             tests: >-
               pyrpl/test/test_hardware_modules/test_cordic.py
               pyrpl/test/test_hardware_modules/test_pid_na_iq.py
               pyrpl/test/test_registers.py
               pyrpl/test/test_lockbox.py::TestFabryPerotSimulator
+              pyrpl/test/test_lockbox.py::TestPllLogic
+              pyrpl/test/test_lockbox.py::TestPllOscillator
           - profile: iir32
             tests: >-
               pyrpl/test/test_hardware_modules/test_na_iir_pytest.py

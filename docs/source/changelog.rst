@@ -21,7 +21,11 @@ FPGA
   several boards on the same edge (``trigger_source``, ``trigger_pin``); see
   :doc:`user_guide/board_synchronization`
 - add a CORDIC phase detector, standalone and integrated in IQ0 and IQ1, with
-  its widget (``cordic`` and ``cordic_vco`` profiles)
+  its widget (``cordic`` and ``cordic_vco`` profiles). The CORDICs of IQ0 and
+  IQ1 take the full-width quadratures (before ``quadrature_factor``) and
+  compute the phase with a 20-bit angle every 136 ns, from the mean of I and Q
+  over that time; ``iq.cordic_gain`` (1 to 64) scales the phase on the DSP
+  bus, down to 2**-18 turn per count
 - add voltage-controlled oscillators to the IQ modules (``vco_input``,
   ``vco_range``, ``vco_on``, ``cordic_vco`` profile)
 - add a two-input arithmetic module: polynomial, product and ratio, with its
@@ -63,12 +67,63 @@ Software
   ``lock_async(...)`` set these attributes of the final stage (they were
   ignored); the ``FabryPerot`` setpoint unit ``rel_reflection``, which was not
   implemented, is removed
+- lockbox: new PLL models, which replace the old ``Pll`` model: ``Pll``
+  locks a signal to the fixed-frequency LO of an IQ module by tuning the
+  oscillator of the signal (analog or PWM output), ``VcoPll`` by tuning the LO
+  through the VCO of the IQ modules (``cordic_vco`` profile). The phase
+  detector is the CORDIC (``cordic`` profiles), the demodulated quadrature or
+  the phase-frequency detector of the IQ modules; the setpoint is in deg, rad
+  or turns; the outputs design the PID gains for a free oscillator or a
+  resonator in the loop. Configurations saved with the old ``Pll`` model need
+  their inputs and outputs set again
+- lockbox ``Pll`` and ``VcoPll``: offload of the output to slower actuators
+  with a larger range (e.g. a slow piezo, the temperature of a laser), in
+  cascade if needed. Add an ``OffloadOutput`` and an ``OffloadInput`` that
+  reads the output to offload (GUI: "+ Add input" and the "+" tab of the
+  outputs), and a stage that locks the ``OffloadOutput`` on the
+  ``OffloadInput``: it brings the offloaded output to the ``target_voltage``
+  of the input
+- lockbox ``Pll`` and ``VcoPll``, detector ``cordic``: ``cordic_gain``
+  multiplies the phase signal (finer resolution, smaller range); the phase
+  register of the IQ module brings the setpoint near 0
+- lockbox: the plot of the gain optimizer shows the rms of the error signal
+  and the gain factor (applied and center) in two labeled panels; the plots of
+  the loops (gain optimizer, software PID) stayed empty because of an error in
+  ``PlotWindow.append``. The cycle duration of the gain optimizer is renamed
+  ``cycle_duration`` (formerly ``interval``): a configuration saved with
+  ``interval`` falls back to the default 1 s
+- lockbox: the button ``measure_lock_error`` of the gain optimizer records
+  the error signal of the final stage with the scope and plots its amplitude
+  spectral density in ``setpoint_unit``/sqrt(Hz); ``lock_error`` shows the
+  mean density over [``error_band_start``, ``error_band_stop``] and the rms in
+  that band
+- GUI: a line break (``"\n"``) in the ``_gui_attributes`` of a module starts
+  a new row of its widget (it moved the previous widget to the new row);
+  ``ReadOnlyStringProperty`` displays a text set by the module, in a field
+  that widens to show the whole text (at least ``min_chars`` characters)
+- lockbox models can define the PID setpoint of an input
+  (``InputSignal._setpoint_signal``), the loop gain outside the PID
+  (``OutputSignal._external_loop_gain``) and the design of the PID gains
+  (``OutputSignal._design_gains``); ``InputSignal.is_locked`` takes the
+  setpoint to check (default: that of the current stage)
+- lockbox: each stage has its own output settings: the stages, and the
+  lockboxes created again after a class change, shared the list of outputs,
+  which could hold outputs that no longer existed and crash the next class
+  change; an input that reads an output added to the lockbox
+  (``InputFromOutput``) is restored with the lockbox
+- ``ModuleManager.pop(owner, names=[...])`` reserves a module among the given
+  ones (e.g. the IQ modules that have a given detector)
+- ``iq0.cordic_phase`` and ``iq1.cordic_phase`` read negative phases
+  correctly (they read about 2**20 turns)
 - lockbox in notebooks: ``lock()``, ``sleep_while_locked()`` and
   ``Stage.execute()`` work (they raised an error); ``sleep_while_locked()``
   also returns False when the lockbox is unlocked or relocked during the
   sleep; add ``sleep_while_locked_async()``
 - curve viewer: "save params" saves the edited parameters of the curve
 - network analyzer: the example of its documentation works (issue #435)
+- network analyzer: ``unwrap_phase`` unwraps the plotted and exported phase
+  along the sweep, so that it continues beyond +-180 deg instead of jumping
+  by 360 deg
 - spectrum analyzer: the decimation filter correction can be switched off
   (``correct_decimation``) for broadband noise; the rbw is saved with the
   curves; the ``Vrms/sqrt(Hz)`` unit is fixed
@@ -105,6 +160,9 @@ Tests
 - each hardware test must leave the analog outputs off
 - test the lockbox on a Fabry-Perot cavity simulated with the IQ modules
   (``cordic_vco`` profile)
+- test the ``Pll`` and ``VcoPll`` lockboxes on an oscillator emulated by iq0
+  with the three phase detectors (``cordic_vco`` profile), and their logic,
+  offload included, on every profile and without a board
 - test the lockbox on the board in a Jupyter kernel
   (``pyrpl/test_ipython_notebook/test_lockbox.ipynb``, run by the hardware
   job of the ``default`` profile)

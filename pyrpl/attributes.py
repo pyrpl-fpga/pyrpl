@@ -36,6 +36,7 @@ from .widgets.attribute_widgets import (
     IntAttributeWidget,
     LedAttributeWidget,
     PlotAttributeWidget,
+    ReadOnlyStringAttributeWidget,
     SelectAttributeWidget,
     StringAttributeWidget,
     TextAttributeWidget,
@@ -1234,6 +1235,22 @@ class StringProperty(BaseProperty):
         Convert argument to string
         """
         return str(value)
+
+
+class ReadOnlyStringProperty(StringProperty):
+    """
+    Same as StringProperty, but the gui only displays it: for a text that the
+    module sets (e.g. a result). The field is at least min_chars characters
+    wide, and widens to show the whole text.
+    """
+
+    _widget_class = ReadOnlyStringAttributeWidget
+    min_chars = 20
+
+    def __init__(self, *args, min_chars=None, **kwargs):
+        if min_chars is not None:
+            self.min_chars = min_chars
+        super().__init__(*args, **kwargs)
 
 
 class TextProperty(StringProperty):

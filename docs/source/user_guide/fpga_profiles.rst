@@ -183,6 +183,17 @@ standalone module::
 The standalone ``rp.cordic`` remains available for independently routed
 inputs such as ``in1`` and ``in2``.
 
+The CORDICs of IQ0 and IQ1 take the full-width (24-bit) filtered quadratures,
+before ``quadrature_factor``: their resolution does not depend on the signal
+amplitude. They compute a new phase every 136 ns, from the mean of I and Q
+over that time. ``cordic_gain`` (1 to 64) multiplies the phase on the DSP bus:
+0.5 V * cordic_gain per turn, saturating beyond +-2 / cordic_gain turns.
+Shift the measured phase with the IQ ``phase`` to bring the interesting phase
+near 0::
+
+    rp.iq0.cordic_gain = 64  # 32 V per turn, 2**-18 turn per count
+    rp.iq0.phase = 90.0      # adds 90 deg to the measured phase
+
 For timing closure, all three IQ modulators in ``cordic`` and ``cordic_vco``
 register their second multiplier products before adding them. This adds one
 8 ns cycle to the remodulated/direct IQ output. The profile metadata models

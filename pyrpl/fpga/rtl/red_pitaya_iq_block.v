@@ -124,6 +124,10 @@ reg signed [GAINBITS-1:0] g4;
 reg [32-1:0] input_filter;
 reg [32-1:0] quadrature_filter;
 
+// CORDIC output gain 2**cordic_gain. Writing it restarts the turn counter.
+reg  [3-1:0] cordic_gain;
+wire         cordic_restart = wen && (addr == 16'h15C);
+
 // Optional VCO path.  The selected input and multiplier result are registered
 // separately so neither the DSP routing mux nor the multiplier is placed on
 // the oscillator accumulator's single-cycle timing path.  VCO_ENABLED is a
@@ -159,6 +163,7 @@ always @(posedge clk_i) begin
       output_select <= QUADRATURE;
       trigger_external <= 1'b0;
       trigger_pin <= 4'd0;
+      cordic_gain <= 3'd0;
       vco_on <= 1'b0;
       vco_gain <= {PHASEBITS{1'b0}};
       vco_input_reg <= {VCO_BITS{1'b0}};
@@ -194,6 +199,7 @@ always @(posedge clk_i) begin
          if (addr==16'h134)   na_sleepcycles <= wdata;
          if (addr==16'h154)   trigger_external <= wdata[0];
          if (addr==16'h158)   trigger_pin <= wdata[3:0];
+         if ((addr==16'h15C) && CORDIC_ENABLED) cordic_gain <= wdata[2:0];
       end
 
 	  casez (addr)
@@ -223,6 +229,7 @@ always @(posedge clk_i) begin
          end
 	     16'h154 : begin ack <= wen|ren; rdata <= {31'd0,trigger_external};end
 	     16'h158 : begin ack <= wen|ren; rdata <= {28'd0,trigger_pin};end
+	     16'h15C : begin ack <= wen|ren; rdata <= CORDIC_ENABLED ? {29'd0,cordic_gain} : 32'd0; end
 
 	     16'h200 : begin ack <= wen|ren; rdata <= LUTSZ; end
 	     16'h204 : begin ack <= wen|ren; rdata <= LUTBITS; end
@@ -239,7 +246,7 @@ always @(posedge clk_i) begin
 	     16'h238 : begin ack <= wen|ren; rdata <= QUADRATUREFILTERMINBW; end
 	     16'h23C : begin ack <= wen|ren; rdata <= VCO_ENABLED ? VCO_BITS : 32'd0; end
 	     16'h240 : begin ack <= wen|ren; rdata <= VCO_ENABLED ? 32'h56434F01 : 32'd0; end
-	     16'h244 : begin ack <= wen|ren; rdata <= CORDIC_ENABLED ? 32'h434F5203 : 32'd0; end
+	     16'h244 : begin ack <= wen|ren; rdata <= CORDIC_ENABLED ? 32'h434F5204 : 32'd0; end
 
 	     default: begin ack <= wen|ren;  rdata <=  32'h0; end
 	  endcase
@@ -400,17 +407,23 @@ always @(posedge clk_i) begin
 end
 
 // Phase-detector functionality.  The CORDIC profiles replace the legacy PFD
-// in IQ0 and IQ1 with a pipelined atan2(Q, I).  Other profiles, and IQ2 in
-// the CORDIC profiles, retain the original PFD implementation.
+// in IQ0 and IQ1 with an iterative atan2(Q, I) of the full-width filtered
+// quadratures (before quadrature_factor).  Other profiles, and IQ2 in the
+// CORDIC profiles, retain the original PFD implementation.
 wire signed [SIGNALBITS-1:0] phase_detector_output;
 reg pfd_on;
 generate if (CORDIC_ENABLED) begin : integrated_cordic
-   red_pitaya_cordic_block cordic_block (
-      .clk_i   (clk_i),
-      .rstn_i  (rstn_i),
-      .i_i     (quadrature1_o),
-      .q_i     (quadrature2_o),
-      .phase_o (phase_detector_output)
+   red_pitaya_iq_cordic_block #(
+      .SIGNAL_BITS (SIGNALBITS),
+      .INPUT_WIDTH (LPFBITS)
+   ) cordic_block (
+      .clk_i     (clk_i),
+      .rstn_i    (rstn_i),
+      .i_i       (quadrature1),
+      .q_i       (quadrature2),
+      .gain_i    (cordic_gain),
+      .restart_i (cordic_restart),
+      .phase_o   (phase_detector_output)
    );
 end else begin : legacy_pfd
    wire [SIGNALBITS-1:0] pfd_integral;

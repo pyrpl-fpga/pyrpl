@@ -126,8 +126,10 @@ class Lockbox(LockboxModule):
     ]
     _setup_attributes = _gui_attributes + [  # "auto_lock_interval",
         "lockstatus_interval",
-        "input_classes",
+        # outputs first: an input added from the saved classes loads its
+        # settings at once, and an InputFromOutput may read an added output
         "output_classes",
+        "input_classes",
     ]
     # "_auto_lock_timeout"]
 

@@ -65,6 +65,14 @@ phase detector instead: it outputs the phase ``atan2(Q, I)`` of the
 demodulated quadratures, in turns, which is also read with ``cordic_phase``::
 
   output_signal='cordic'
+  cordic_gain=1  # 0.5 V per turn over +-2 turns; 64: 32 V per turn
+
+The CORDIC takes the full-width quadratures, before ``quadrature_factor``, so
+its resolution does not depend on that setting. ``cordic_gain`` multiplies
+the phase on the DSP bus (up to 64, 2**-18 turn per count): the signal
+saturates beyond +-2 / cordic_gain turns, so shift the measured phase with
+``phase`` to bring the lock point near 0. The CORDIC computes a new phase
+every 17 cycles (136 ns) from the mean of I and Q over these cycles.
 
 
 Voltage-controlled oscillator
@@ -164,5 +172,9 @@ class IqWidget(ModuleWidget):
         self.attribute_widgets["output_signal"].layout_v.insertWidget(
             3, self.attribute_widgets["output_direct"]
         )
+        if "cordic_gain" in self.attribute_widgets:  # IQ0/IQ1 of the CORDIC profiles
+            self.attribute_widgets["output_signal"].layout_v.insertWidget(
+                4, self.attribute_widgets["cordic_gain"]
+            )
         self.attribute_layout.setStretch(0, 0)
         self.attribute_layout.addStretch(1)

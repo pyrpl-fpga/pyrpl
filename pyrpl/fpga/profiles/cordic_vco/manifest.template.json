@@ -2,7 +2,7 @@
   "id": "cordic_vco",
   "description": "Three-IQ profile with standalone and IQ0/IQ1 CORDICs plus VCO control",
   "abi_version": 1,
-  "capabilities": ["cordic", "cordic_iq_pair", "iq_cordic", "iq", "iq_vco", "pid", "three_pids", "pwm"],
+  "capabilities": ["cordic", "cordic_iq_pair", "iq_cordic", "iq_cordic_gain", "iq", "iq_vco", "pid", "three_pids", "pwm"],
   "hardware_modules": [
     "HK", "AMS", "Scope", "Sampler", "Asg0", "Asg1",
     "Pwm", "Pwm", "Cordic", "Iq", "Iq", "Iq", "Pid", "Pid", "Pid", "Trig"
@@ -10,7 +10,7 @@
   "software_managers": ["Asgs", "Cordics", "Iqs", "Pids", "Scopes", "Trigs", "Pwms", "Hks"],
   "timing": {
     "cordic": {"_delay": 10},
-    "iq": {"_delay": 8, "_quadrature_delay": 4, "_cordic_delay": 14, "_vco_delay": 3},
+    "iq": {"_delay": 8, "_quadrature_delay": 4, "_cordic_delay": 37, "_vco_delay": 3},
     "networkanalyzer": {"_delay": 4.0},
     "pid": {"_delay": 4}
   },
@@ -22,7 +22,7 @@
     "pid_input_filter_stages": 0,
     "cordic_abi": 1129271810,
     "iq_cordic_modules": ["iq0", "iq1"],
-    "iq_cordic_abi": 1129271811,
+    "iq_cordic_abi": 1129271812,
     "iq_vco_abi": 1447251713
   },
   "bitstream": {
