@@ -197,6 +197,54 @@ class StringAttributeWidget(BaseAttributeWidget):
         self.widget.setText(new_value)
 
 
+class ReadOnlyStringAttributeWidget(StringAttributeWidget):
+    """
+    Widget for string values that only the module sets (e.g. a result): the
+    text can be selected and copied, not edited.
+
+    The field is at least min_chars characters wide (attribute of the property)
+    and widens to show its whole text.
+    """
+
+    def _make_widget(self):
+        super()._make_widget()
+        self.widget.setReadOnly(True)
+        self.widget.setMaximumWidth(16777215)  # QWIDGETSIZE_MAX: no 200 px cap
+        self._fit_text()
+
+    def _text_width(self, text):
+        metrics = self.widget.fontMetrics()
+        if hasattr(metrics, "horizontalAdvance"):  # Qt >= 5.11
+            return metrics.horizontalAdvance(text)
+        return metrics.width(text)
+
+    def _fit_text(self):
+        """Sets the minimum width of the field so that its text fits."""
+        # frame and margins: the size hint of a QLineEdit holds 17 'x'
+        padding = self.widget.sizeHint().width() - self._text_width("x" * 17)
+        min_chars = getattr(self.attribute_descriptor, "min_chars", 20)
+        width = max(self._text_width("x" * min_chars), self._text_width(self.widget.text()))
+        self.widget.setMinimumWidth(width + padding)
+
+    def _set_widget_value(self, new_value):
+        super()._set_widget_value(new_value)
+        self._fit_text()
+        self.widget.setCursorPosition(0)
+
+    @property
+    def widget_value(self):
+        return self._get_widget_value()
+
+    @widget_value.setter
+    def widget_value(self, v):
+        # updated even when it has the focus (it cannot be edited)
+        try:
+            self.widget.blockSignals(True)
+            self._set_widget_value(v)
+        finally:
+            self.widget.blockSignals(False)
+
+
 class TextAttributeWidget(StringAttributeWidget):
     """
     Property for multiline string values.

@@ -59,6 +59,10 @@ the setpoint, which is the case for many systems. The key parts of the widget ar
         the rms of its error signal, and moves the gain factor towards the
         minimum of the rms ("unity_gain_frequency" sets the speed). "stop"
         keeps the optimized gain factor; a lost lock also stops it.
+        "measure_lock_error" records the error signal of the last stage with
+        the scope and plots its noise density in setpoint_unit/sqrt(Hz);
+        "lock_error" shows its mean over the band [error_band_start,
+        error_band_stop] and the rms in that band.
 
 The lockbox module is completely customizable and allows to implement complex
 locking logic by inheriting the "Lockbox" class and adding the new class into

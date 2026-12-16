@@ -23,11 +23,18 @@ from collections import OrderedDict
 import numpy as np
 import pytest
 
-from ..async_utils import ensure_future, sleep, sleep_async
+from ..async_utils import ensure_future, sleep, sleep_async, wait
 from ..attributes import BaseRegister
 from ..hardware_modules.dsp import DSP_INPUTS, all_inputs
+from ..hardware_modules.scope import Scope
 from ..pyrpl_utils import time
-from ..software_modules.lockbox.gainoptimizer import GainOptimizerLoop
+from ..software_modules.lockbox.gainoptimizer import (
+    GainOptimizer,
+    GainOptimizerLoop,
+    _amplitude_spectral_density,
+    _band_noise,
+    _error_scope_duration,
+)
 from ..software_modules.lockbox.input import InputSignal
 from ..software_modules.lockbox.models.fabryperot import (
     FPAnalogPdh,
@@ -705,6 +712,86 @@ class TestFabryPerotLogic:
             optimizer.plot = False
         stage.gain_factor = 1.0
 
+    def test_measure_lock_error(self, fabry_perot, monkeypatch):
+        """The button measure_lock_error converts the noise density of the
+        error signal to setpoint_unit/sqrt(Hz) with the slope of the input at
+        the setpoint, shows its mean and rms in the band, and plots the
+        spectrum. The scope trace is simulated (white noise)."""
+        lockbox = fabry_perot.lockbox
+        optimizer = lockbox.gain_optimizer
+        signal = lockbox.inputs[lockbox.sequence[-1].input]
+        monkeypatch.setattr(type(lockbox), "is_locked_and_final", lambda self, loglevel=0: True)
+        monkeypatch.setattr(type(signal), "expected_slope", lambda self, variable: -0.5)
+        sigma, sampling_time = 1e-3, 1e-4
+        rng = np.random.default_rng(0)
+
+        async def white_noise(self, input_signal, f_start, f_stop):
+            assert input_signal is signal
+            return rng.normal(0.3, sigma, 2**14), sampling_time
+
+        monkeypatch.setattr(GainOptimizer, "_acquire_error_trace_async", white_noise)
+        optimizer.setup(error_band_start=10.0, error_band_stop=1000.0)
+        try:
+            density = wait(optimizer.measure_lock_error())
+            # white noise sigma: sigma * sqrt(2 * sampling_time) V/sqrt(Hz)
+            expected = sigma * np.sqrt(2.0 * sampling_time) / 0.5
+            assert density == pytest.approx(expected, rel=0.1)
+            assert optimizer.lock_error_density == density
+            assert optimizer.lock_error_rms == pytest.approx(expected * np.sqrt(990.0), rel=0.1)
+            assert optimizer.lock_error.startswith(f"{density:.3g} bandwidth/sqrt(Hz), ")
+            frequencies, _ = optimizer.lock_error_spectrum
+            assert _wait_for(lambda: optimizer._lock_error_plot.win is not None, timeout=2.0)
+            x, _ = optimizer._lock_error_plot.curve.getData()
+            assert len(x) == len(frequencies)
+            # without slope at the setpoint, nothing is measured
+            monkeypatch.setattr(type(signal), "expected_slope", lambda self, variable: 0.0)
+            assert wait(optimizer.measure_lock_error_async(plot=False)) is None
+            assert optimizer.lock_error_density == density
+        finally:
+            optimizer._lock_error_plot.close()
+            optimizer.lock_error = ""
+
+    def test_gain_optimizer_widget_rows(self, fabry_perot):
+        """The lock error has its own row in the panel of the gain optimizer,
+        and its result cannot be edited."""
+        optimizer = fabry_perot.lockbox.gain_optimizer
+        widget = optimizer._create_widget()
+        try:
+            assert "\n" not in widget.attribute_widgets
+            rows = []
+            for i in range(widget.attributes_layout.count()):
+                layout = widget.attributes_layout.itemAt(i).layout()
+                items = [layout.itemAt(j).widget() for j in range(layout.count())]
+                rows.append([name for name, w in widget.attribute_widgets.items() if w in items])
+            assert len(rows) == 2
+            assert rows[0][-2:] == ["start", "stop"]
+            assert rows[1] == [
+                "error_band_start",
+                "error_band_stop",
+                "measure_lock_error",
+                "lock_error",
+            ]
+            result = widget.attribute_widgets["lock_error"].widget
+            assert result.isReadOnly()
+            metrics = result.fontMetrics()
+            # room for a typical result before the first measurement
+            assert result.minimumWidth() > metrics.horizontalAdvance("x" * 55)
+            assert result.sizeHint().width() < result.minimumWidth()
+            optimizer.lock_error = "1 V/sqrt(Hz)"
+            assert result.text() == "1 V/sqrt(Hz)"
+            # a longer result widens the field so that it is shown whole
+            text = (
+                "2.84e-05 bandwidth/sqrt(Hz), 0.000891 bandwidth rms "
+                "(1000 to 100000 Hz), and some more text"
+            )
+            optimizer.lock_error = text
+            assert result.minimumWidth() > metrics.horizontalAdvance(text)
+            widget.show()
+            assert _wait_for(lambda: result.width() > metrics.horizontalAdvance(text), timeout=2.0)
+        finally:
+            optimizer.lock_error = ""
+            widget.close()
+
     def test_gain_optimizer_needs_a_lock(self, fabry_perot, monkeypatch):
         lockbox = fabry_perot.lockbox
         stage = lockbox.sequence[-1]
@@ -864,6 +951,42 @@ def test_loops_have_their_own_timer(hardware_session):
         for loop in (fast, slow):
             if not loop._ended:
                 loop._clear()
+
+
+def test_lock_error_scope_duration():
+    """The scope trace lasts 8 periods of the start of the band, and samples
+    its end 8 times per period, when the scope allows it."""
+    points = Scope.data_length
+
+    def duration(f_start, f_stop):
+        return _error_scope_duration(Scope.durations, f_start, f_stop, points)
+
+    d = duration(10.0, 1000.0)
+    assert d >= 8 / 10.0 and points / d >= 8 * 1000.0
+    assert d == min(t for t in Scope.durations if t >= 0.8)
+    assert duration(0.01, 10.0) == max(Scope.durations)  # as long as possible
+    assert duration(10.0, 1e9) == min(Scope.durations)  # as fast as possible
+
+
+def test_lock_error_spectrum():
+    """The spectral density of white noise, and the rms of a sine."""
+    rng = np.random.default_rng(1)
+    sigma, sampling_time = 1e-3, 1e-4
+    trace = rng.normal(0.3, sigma, 2**14)  # (the mean is removed)
+    frequencies, density = _amplitude_spectral_density(trace, sampling_time, 10.0)
+    resolution = frequencies[0]
+    assert resolution <= 5.0
+    assert frequencies[-1] == pytest.approx(0.5 / sampling_time)
+    band_density, band_rms = _band_noise(frequencies, density, 10.0, 1000.0)
+    assert band_density == pytest.approx(sigma * np.sqrt(2.0 * sampling_time), rel=0.05)
+    assert band_rms == pytest.approx(band_density * np.sqrt(990.0), rel=0.05)
+    assert np.sqrt(np.sum(density**2) * resolution) == pytest.approx(sigma, rel=0.02)
+    times = np.arange(2**14) * sampling_time
+    sine = 0.01 * np.sin(2 * np.pi * 100.3 * times)
+    frequencies, density = _amplitude_spectral_density(sine, sampling_time, 10.0)
+    sine_rms = np.sqrt(np.sum(density**2) * frequencies[0])
+    assert sine_rms == pytest.approx(0.01 / np.sqrt(2), rel=0.01)
+    assert np.isnan(_band_noise(frequencies, density, 1e5, 2e5)[0])  # no bin in the band
 
 
 # --------------------------------------------------------------------------
@@ -1148,6 +1271,22 @@ class TestFabryPerotSimulator:
         assert optimizer.start()
         self._break_lock(cavity)
         assert _wait_for(lambda: not optimizer.running, timeout=3.0)
+
+    def test_measure_lock_error(self, lockbox, cavity):
+        """The noise of the locked PDH error signal in the band, in
+        bandwidths/sqrt(Hz), measured with the scope."""
+        optimizer = lockbox.gain_optimizer
+        optimizer.setup(error_band_start=100.0, error_band_stop=10e3)
+        assert lockbox.lock()
+        try:
+            density = wait(optimizer.measure_lock_error())
+            assert density is not None and np.isfinite(density) and density > 0
+            assert optimizer.lock_error_rms < lockbox.is_locked_threshold
+            frequencies, _ = optimizer.lock_error_spectrum
+            assert frequencies[0] <= 50.0 and frequencies[-1] >= 4 * 10e3
+            assert lockbox.is_locked()
+        finally:
+            optimizer._lock_error_plot.close()
 
     def test_positive_gain_factor_does_not_lock(self, lockbox, cavity):
         """Pins the sign convention of Stage.gain_factor: with an exact model,

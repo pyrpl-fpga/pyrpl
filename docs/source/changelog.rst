@@ -92,6 +92,15 @@ Software
   ``PlotWindow.append``. The cycle duration of the gain optimizer is renamed
   ``cycle_duration`` (formerly ``interval``): a configuration saved with
   ``interval`` falls back to the default 1 s
+- lockbox: the button ``measure_lock_error`` of the gain optimizer records
+  the error signal of the final stage with the scope and plots its amplitude
+  spectral density in ``setpoint_unit``/sqrt(Hz); ``lock_error`` shows the
+  mean density over [``error_band_start``, ``error_band_stop``] and the rms in
+  that band
+- GUI: a line break (``"\n"``) in the ``_gui_attributes`` of a module starts
+  a new row of its widget (it moved the previous widget to the new row);
+  ``ReadOnlyStringProperty`` displays a text set by the module, in a field
+  that widens to show the whole text (at least ``min_chars`` characters)
 - lockbox models can define the PID setpoint of an input
   (``InputSignal._setpoint_signal``), the loop gain outside the PID
   (``OutputSignal._external_loop_gain``) and the design of the PID gains
@@ -112,6 +121,9 @@ Software
   sleep; add ``sleep_while_locked_async()``
 - curve viewer: "save params" saves the edited parameters of the curve
 - network analyzer: the example of its documentation works (issue #435)
+- network analyzer: ``unwrap_phase`` unwraps the plotted and exported phase
+  along the sweep, so that it continues beyond +-180 deg instead of jumping
+  by 360 deg
 - spectrum analyzer: the decimation filter correction can be switched off
   (``correct_decimation``) for broadband noise; the rbw is saved with the
   curves; the ``Vrms/sqrt(Hz)`` unit is fixed

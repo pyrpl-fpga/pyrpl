@@ -36,7 +36,11 @@ system, selected with ``p.lockbox.classname``. It contains:
   applies the center gain factor times ``1 ± amplitude`` in turn and measures
   the rms over the last ``measurement_time``; ``unity_gain_frequency`` sets how
   fast the center follows, and ``plot`` shows the rms and the gain factors
-  while it runs.
+  while it runs. ``measure_lock_error()`` acquires the error signal of the
+  last stage with a scope and plots its amplitude spectral density in
+  ``setpoint_unit``/sqrt(Hz) (the error in V divided by the slope of the
+  input at the setpoint); ``lock_error`` shows the mean density over
+  [``error_band_start``, ``error_band_stop``] and the rms in that band.
 
 The class of each input and output can be changed at runtime:
 ``input_classes`` and ``output_classes`` map each signal name to a class

@@ -239,8 +239,11 @@ class ReducedModuleWidget(QtWidgets.QGroupBox):
             self.main_layout.addLayout(self.attribute_layout)
         for attr_name in self.module._gui_attributes:
             if attr_name == "\n":
+                # next row (left-aligned like the last one)
+                self.attribute_layout.addStretch(1)
                 self.attribute_layout = QtWidgets.QHBoxLayout()
                 self.attributes_layout.addLayout(self.attribute_layout)
+                continue
             else:
                 getattr(self.module, attr_name)  # needed for
                 # passing the instance to the descriptor
