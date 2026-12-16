@@ -22,6 +22,7 @@ from collections import OrderedDict
 
 import numpy as np
 import pytest
+from qtpy import QtCore, QtGui, QtWidgets
 
 from ..async_utils import ensure_future, sleep, sleep_async, wait
 from ..attributes import BaseRegister
@@ -63,6 +64,20 @@ def _reset_lockbox(pyrpl):
     asg."""
     pyrpl.lockbox.auto_lock = False
     pyrpl.lockbox.classname = "Lockbox"
+
+
+def _line_edit_text_room(line_edit, width):
+    """Width [px] left to the text in a QLineEdit of this width, as computed
+    by QLineEdit.paintEvent: the contents of the frame, minus the text margins
+    and QLineEditPrivate::horizontalMargin (2 px) on each side."""
+    option = QtWidgets.QStyleOptionFrame()
+    line_edit.initStyleOption(option)
+    option.rect = QtCore.QRect(0, 0, width, line_edit.sizeHint().height())
+    contents = line_edit.style().subElementRect(
+        QtWidgets.QStyle.SE_LineEditContents, option, line_edit
+    )
+    margins = line_edit.textMargins()
+    return contents.width() - margins.left() - margins.right() - 2 * 2
 
 
 def _wait_for(condition, timeout, interval=0.1):
@@ -773,19 +788,36 @@ class TestFabryPerotLogic:
             ]
             result = widget.attribute_widgets["lock_error"].widget
             assert result.isReadOnly()
-            metrics = result.fontMetrics()
-            # room for a typical result before the first measurement
-            assert result.minimumWidth() > metrics.horizontalAdvance("x" * 55)
-            assert result.sizeHint().width() < result.minimumWidth()
             optimizer.lock_error = "1 V/sqrt(Hz)"
             assert result.text() == "1 V/sqrt(Hz)"
-            # a longer result widens the field so that it is shown whole
             text = (
                 "2.84e-05 bandwidth/sqrt(Hz), 0.000891 bandwidth rms "
                 "(1000 to 100000 Hz), and some more text"
             )
-            optimizer.lock_error = text
-            assert result.minimumWidth() > metrics.horizontalAdvance(text)
+            # also with fonts of fractional character widths (no hinting, as
+            # on Linux), where 17 * width("x") != width("x" * 17)
+            fonts = [None] + [
+                (family, size)
+                for family in ("Segoe UI", "DejaVu Sans")
+                for size in (9.0, 9.5, 10.0, 10.5, 11.3, 13.0)
+            ]
+            for font_spec in fonts:
+                if font_spec is not None:
+                    font = QtGui.QFont(font_spec[0])
+                    font.setPointSizeF(font_spec[1])
+                    font.setHintingPreference(QtGui.QFont.PreferNoHinting)
+                    result.setFont(font)
+                optimizer.lock_error = ""
+                metrics = QtGui.QFontMetricsF(result.font())
+                # room for a typical result before the first measurement
+                room = _line_edit_text_room(result, result.minimumWidth())
+                assert room >= metrics.horizontalAdvance("x" * 55), font_spec
+                assert result.sizeHint().width() < result.minimumWidth(), font_spec
+                # a longer result widens the field so that it is shown whole
+                optimizer.lock_error = text
+                room = _line_edit_text_room(result, result.minimumWidth())
+                assert room >= metrics.horizontalAdvance(text), font_spec
+            metrics = result.fontMetrics()
             widget.show()
             assert _wait_for(lambda: result.width() > metrics.horizontalAdvance(text), timeout=2.0)
         finally:

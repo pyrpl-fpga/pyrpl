@@ -9,7 +9,7 @@ import sys
 
 import numpy as np
 import pyqtgraph as pg
-from qtpy import QtCore, QtWidgets
+from qtpy import QtCore, QtGui, QtWidgets
 
 from .. import pyrpl_utils
 from .spinbox import (
@@ -212,19 +212,27 @@ class ReadOnlyStringAttributeWidget(StringAttributeWidget):
         self.widget.setMaximumWidth(16777215)  # QWIDGETSIZE_MAX: no 200 px cap
         self._fit_text()
 
-    def _text_width(self, text):
-        metrics = self.widget.fontMetrics()
-        if hasattr(metrics, "horizontalAdvance"):  # Qt >= 5.11
+    @staticmethod
+    def _advance(metrics, text):
+        """width of text (QFontMetrics.width before Qt 5.11)"""
+        if hasattr(metrics, "horizontalAdvance"):
             return metrics.horizontalAdvance(text)
         return metrics.width(text)
 
     def _fit_text(self):
         """Sets the minimum width of the field so that its text fits."""
-        # frame and margins: the size hint of a QLineEdit holds 17 'x'
-        padding = self.widget.sizeHint().width() - self._text_width("x" * 17)
+        # frame and margins: QLineEdit.sizeHint adds them to 17 times the
+        # width of 'x', rounded to pixels (not the width of 17 'x', which
+        # differs when the font has fractional widths)
+        x_width = self._advance(self.widget.fontMetrics(), "x")
+        padding = max(self.widget.sizeHint().width() - 17 * x_width, 0)
+        metrics = QtGui.QFontMetricsF(self.widget.font())
         min_chars = getattr(self.attribute_descriptor, "min_chars", 20)
-        width = max(self._text_width("x" * min_chars), self._text_width(self.widget.text()))
-        self.widget.setMinimumWidth(width + padding)
+        width = max(
+            self._advance(metrics, "x" * min_chars),
+            self._advance(metrics, self.widget.text()),
+        )
+        self.widget.setMinimumWidth(int(np.ceil(width)) + padding)
 
     def _set_widget_value(self, new_value):
         super()._set_widget_value(new_value)
