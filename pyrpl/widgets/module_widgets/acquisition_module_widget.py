@@ -48,7 +48,7 @@ class CurrentAvgLabel(QtWidgets.QWidget):
         super().__init__(parent)
         self.main_lay = QtWidgets.QVBoxLayout()
         self.setLayout(self.main_lay)
-        self.label = QtWidgets.QLabel("current_avg")
+        self.label = QtWidgets.QLabel("current avg")
         self.main_lay.addWidget(self.label)
         self.value_label = QtWidgets.QLabel("0 /")
         self.main_lay.addWidget(self.value_label)

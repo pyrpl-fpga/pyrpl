@@ -58,81 +58,37 @@ from .acquisition_module_widget import AcquisitionModuleWidget
 logger = logging.getLogger(name=__name__)
 
 
-class BasebandAttributesWidget(QtWidgets.QWidget):
-    def __init__(self, specan_widget):
-        super().__init__()
-        self.h_layout = QtWidgets.QHBoxLayout()
-        self.setLayout(self.h_layout)
-        aws = specan_widget.attribute_widgets
-
-        self.v_layout1 = QtWidgets.QVBoxLayout()
-        self.h_layout.addLayout(self.v_layout1)
-        for name in ["display_input1_baseband", "display_input2_baseband"]:
-            widget = aws[name]
-            specan_widget.attribute_layout.removeWidget(widget)
-            self.v_layout1.addWidget(widget)
-
-        self.v_layout2 = QtWidgets.QVBoxLayout()
-        self.h_layout.addLayout(self.v_layout2)
-        for name in ["input1_baseband", "input2_baseband"]:
-            widget = aws[name]
-            specan_widget.attribute_layout.removeWidget(widget)
-            self.v_layout2.addWidget(widget)
-
-        self.v_layout3 = QtWidgets.QVBoxLayout()
-        self.h_layout.addLayout(self.v_layout3)
-        for name in ["display_cross_amplitude"]:  # , "display_cross_phase"]:
-            widget = aws[name]
-            specan_widget.attribute_layout.removeWidget(widget)
-            self.v_layout3.addWidget(widget)
-
-
-class IqModeAttributesWidget(QtWidgets.QWidget):
-    def __init__(self, specan_widget):
-        super().__init__()
-        self.h_layout = QtWidgets.QHBoxLayout()
-        self.setLayout(self.h_layout)
-        aws = specan_widget.attribute_widgets
-
-        self.v_layout1 = QtWidgets.QVBoxLayout()
-        self.h_layout.addLayout(self.v_layout1)
-        for name in ["center", "input"]:
-            widget = aws[name]
-            specan_widget.attribute_layout.removeWidget(widget)
-            self.v_layout1.addWidget(widget)
-
-
-class OtherAttributesWidget(QtWidgets.QWidget):
-    def __init__(self, specan_widget):
-        super().__init__()
-        self.h_layout = QtWidgets.QHBoxLayout()
-        self.setLayout(self.h_layout)
-        aws = specan_widget.attribute_widgets
-
-        self.v_layout1 = QtWidgets.QVBoxLayout()
-        self.h_layout.addLayout(self.v_layout1)
-        for name in ["baseband", "acbandwidth", "correct_decimation"]:
-            widget = aws[name]
-            specan_widget.attribute_layout.removeWidget(widget)
-            self.v_layout1.addWidget(widget)
-
-        self.v_layout2 = QtWidgets.QVBoxLayout()
-        self.h_layout.addLayout(self.v_layout2)
-        for name in ["span", "window"]:
-            widget = aws[name]
-            specan_widget.attribute_layout.removeWidget(widget)
-            self.v_layout2.addWidget(widget)
-
-        self.v_layout3 = QtWidgets.QVBoxLayout()
-        self.h_layout.addLayout(self.v_layout3)
-        for name in ["rbw", "display_unit"]:
-            widget = aws[name]
-            specan_widget.attribute_layout.removeWidget(widget)
-            self.v_layout3.addWidget(widget)
-
-
 class SpecAnWidget(AcquisitionModuleWidget):
     _display_max_frequency = 25  # max 25 Hz framerate
+    # The settings are laid out on a grid of two rows, one list of attribute
+    # names per column, so that the labels and fields of all columns line up.
+    _general_columns = [
+        ["baseband", "correct_decimation"],
+        ["span", "window"],
+        ["rbw", "display_unit"],
+    ]
+    # used only in iq mode (baseband off)
+    _iq_mode_columns = [["center", "input"], ["acbandwidth"]]
+    # used only in baseband mode
+    _baseband_columns = [
+        ["display_input1_baseband", "display_input2_baseband"],
+        ["input1_baseband", "input2_baseband"],
+        ["display_cross_amplitude"],  # , "display_cross_phase"]
+    ]
+
+    def init_settings_grid(self):
+        """Moves the settings from the attribute row to a grid of two rows."""
+        self.settings_grid = QtWidgets.QGridLayout()
+        columns = self._general_columns + self._iq_mode_columns + self._baseband_columns
+        for column, names in enumerate(columns):
+            for row, name in enumerate(names):
+                widget = self.attribute_widgets[name]
+                self.attribute_layout.removeWidget(widget)
+                self.settings_grid.addWidget(widget, row, column)
+        # Extra height goes below the rows: a field of a column with a single
+        # setting stays next to its label.
+        self.settings_grid.setRowStretch(2, 1)
+        self.attribute_layout.addLayout(self.settings_grid)
 
     def init_gui(self):
         """
@@ -144,15 +100,7 @@ class SpecAnWidget(AcquisitionModuleWidget):
         # self.main_layout = QtWidgets.QVBoxLayout()
         self.module.__dict__["curve_name"] = "pyrpl spectrum"
         self.init_attribute_layout()
-
-        self.other_widget = OtherAttributesWidget(self)
-        self.attribute_layout.addWidget(self.other_widget)
-
-        self.iqmode_widget = IqModeAttributesWidget(self)
-        self.attribute_layout.addWidget(self.iqmode_widget)
-
-        self.baseband_widget = BasebandAttributesWidget(self)
-        self.attribute_layout.addWidget(self.baseband_widget)
+        self.init_settings_grid()
 
         self.button_layout = QtWidgets.QHBoxLayout()
         # self.setLayout(self.main_layout)
@@ -193,8 +141,15 @@ class SpecAnWidget(AcquisitionModuleWidget):
             self.update_baseband_visibility()
 
     def update_baseband_visibility(self):
-        self.baseband_widget.setEnabled(self.module.baseband)
-        self.iqmode_widget.setEnabled(not self.module.baseband)
+        """Greys out the settings of the mode that is not in use."""
+        baseband = self.module.baseband
+        for columns, enabled in [
+            (self._baseband_columns, baseband),
+            (self._iq_mode_columns, not baseband),
+        ]:
+            for names in columns:
+                for name in names:
+                    self.attribute_widgets[name].setEnabled(enabled)
 
     #### def update_rbw_visibility(self):
     ####     self.attribute_widgets["rbw"].widget.setEnabled(not

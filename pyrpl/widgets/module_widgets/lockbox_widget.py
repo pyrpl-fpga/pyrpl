@@ -128,7 +128,33 @@ from qtpy import QtCore, QtWidgets
 from ... import APP
 from ...async_utils import ensure_future
 from ...pyrpl_utils import get_base_module_class
+from ..attribute_widgets import ComboBox
 from .base_module_widget import ModuleWidget, ReducedModuleWidget
+
+
+def confirm_removal(parent, signal_type, name, details, on_yes):
+    """
+    Asks whether to remove the input or output name from the lockbox, and
+    calls on_yes() if the user answers Yes (No is the default answer). The
+    question does not block, like AddSignalDialog; returns the message box.
+    """
+    box = QtWidgets.QMessageBox(
+        QtWidgets.QMessageBox.Question,
+        f"Remove {signal_type}",
+        f"Remove the {signal_type} {name} from the lockbox?",
+        QtWidgets.QMessageBox.Yes | QtWidgets.QMessageBox.No,
+        parent,
+    )
+    box.setInformativeText(details)
+    box.setDefaultButton(QtWidgets.QMessageBox.No)
+
+    def finished(_result):
+        if box.clickedButton() is box.button(QtWidgets.QMessageBox.Yes):
+            on_yes()
+
+    box.finished.connect(finished)
+    box.open()
+    return box
 
 
 class AddSignalDialog(QtWidgets.QDialog):
@@ -154,7 +180,7 @@ class AddSignalDialog(QtWidgets.QDialog):
 
         layout.addWidget(QtWidgets.QLabel(f"Choose {signal_type} type:"))
 
-        self.combo = QtWidgets.QComboBox()
+        self.combo = ComboBox()
         for name, cls in options.items():
             self.combo.addItem(name, cls)
         layout.addWidget(self.combo)
@@ -719,6 +745,16 @@ class InputsWidget(QtWidgets.QWidget):
             self.add_input(signal)
         # self.layout.addStretch(1)
 
+    def remove_clicked(self, input):
+        """Removes the input after the user confirms."""
+        self._confirm_box = confirm_removal(
+            self,
+            "input",
+            input.name,
+            "Its settings and calibration are deleted from the configuration file.",
+            lambda: self.lb_widget.module._remove_input(input),
+        )
+
     def remove_input(self, input):
         container = self.input_containers.pop(input.name, None)
         self.input_widgets.pop(input.name, None)
@@ -737,9 +773,7 @@ class InputsWidget(QtWidgets.QWidget):
         btn_remove = QtWidgets.QPushButton(f"x Remove {input.name}")
         btn_remove.setMaximumHeight(20)
         # capture input by default arg to avoid closure issues
-        btn_remove.clicked.connect(
-            lambda checked, inp=input: self.lb_widget.module._remove_input(inp)
-        )
+        btn_remove.clicked.connect(lambda checked, inp=input: self.remove_clicked(inp))
 
         vlay.addWidget(btn_remove)
         vlay.addWidget(widget)
@@ -850,12 +884,19 @@ class AllSignalsWidget(QtWidgets.QTabWidget):
             self._add_output_clicked()  # open dialog after tab is already switched
 
     def close_tab(self, index):
+        """Removes the output of this tab after the user confirms."""
         lockbox = self.lb_widget.module
         output_index = index - 1
         output_keys = list(lockbox.outputs.keys())
         if 0 <= output_index < len(output_keys):
             output = getattr(lockbox.outputs, output_keys[output_index])
-            lockbox._remove_output(output)
+            self._confirm_box = confirm_removal(
+                self,
+                "output",
+                output.name,
+                "Its settings are deleted from the configuration file.",
+                lambda: lockbox._remove_output(output),
+            )
 
     ## Output Management
     def add_output(self, signal):
@@ -1188,7 +1229,7 @@ class LockboxWidget(ModuleWidget):
                 self.attribute_layout.removeWidget(widget)
                 self.custom_attribute_layout.addWidget(widget)
         # add buttons to standard attribute layout
-        self.button_is_locked = QtWidgets.QPushButton("is_locked?")
+        self.button_is_locked = QtWidgets.QPushButton("is locked?")
         self.button_lock = QtWidgets.QPushButton("Lock")
         self.button_unlock = QtWidgets.QPushButton("Unlock")
         self.button_sweep = QtWidgets.QPushButton("Sweep")

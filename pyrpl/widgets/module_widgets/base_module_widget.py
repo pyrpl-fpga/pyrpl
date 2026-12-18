@@ -250,7 +250,9 @@ class ReducedModuleWidget(QtWidgets.QGroupBox):
                 attribute = getattr(self.module.__class__, attr_name)
                 if callable(attribute):
                     # assume that attribute is a function
-                    widget = QtWidgets.QPushButton(attr_name)
+                    widget = QtWidgets.QPushButton(attr_name.replace("_", " "))
+                    doc = "\n".join(line.strip() for line in (attribute.__doc__ or "").splitlines())
+                    widget.setToolTip(f"{attr_name}()\n{doc.strip()}".strip())
                     widget.clicked.connect(getattr(self.module, attr_name))
                 else:
                     # standard case: make attribute widget

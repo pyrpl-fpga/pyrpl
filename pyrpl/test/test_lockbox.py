@@ -540,6 +540,43 @@ class TestFabryPerotLogic:
         for stage in lockbox.sequence:
             assert list(stage.outputs.keys()) == list(lockbox.outputs.keys())
 
+    def test_remove_buttons_ask_for_confirmation(self, fabry_perot, monkeypatch):
+        """The remove button of an input and the close button of an output tab
+        ask first: No keeps the signal, Yes removes it."""
+        # showing a QMessageBox crashes the offscreen platform of Qt 5 on
+        # Windows; its buttons work without it
+        monkeypatch.setattr(QtWidgets.QMessageBox, "open", lambda box: None)
+        lockbox = fabry_perot.lockbox
+        signal = lockbox._add_input()
+        lockbox._add_output(name="piezo2")
+        widget = lockbox._create_widget()
+        tabs = widget.all_sig_widget
+        answers = ((QtWidgets.QMessageBox.No, True), (QtWidgets.QMessageBox.Yes, False))
+        try:
+            for answer, kept in answers:
+                tabs.inputs_widget.remove_clicked(signal)
+                box = tabs.inputs_widget._confirm_box
+                assert "input input1" in box.text()
+                assert box.defaultButton() is box.button(QtWidgets.QMessageBox.No)
+                box.button(answer).click()
+                assert ("input1" in lockbox.inputs) is kept
+            assert "input1" not in tabs.inputs_widget.input_widgets
+            for answer, kept in answers:
+                texts = [tabs.tabText(index) for index in range(tabs.count())]
+                tabs.tabCloseRequested.emit(texts.index("piezo2"))
+                box = tabs._confirm_box
+                assert "output piezo2" in box.text()
+                box.button(answer).click()
+                assert ("piezo2" in lockbox.outputs) is kept
+            assert "piezo2" not in [tabs.tabText(index) for index in range(tabs.count())]
+        finally:
+            if "input1" in lockbox.inputs:
+                lockbox._remove_input(lockbox.inputs.input1)
+            if "piezo2" in lockbox.outputs:
+                lockbox._remove_output(lockbox.outputs.piezo2)
+            widget.close()
+            widget.deleteLater()
+
     def test_input_class_change(self, fabry_perot):
         """Changing the class of an input replaces it, and a new lockbox of the
         same model follows the saved classes (the replaced module used to be

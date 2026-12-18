@@ -453,6 +453,7 @@ class Pid(FilterModule):
     differential_mode_enabled = BoolRegister(
         0x12C,
         bit=3,
+        label="differential mode",
         doc="If True, the differential mode is enabled. "
         "In this mode, the setpoint is given by the "
         "input signal of another pid module. "

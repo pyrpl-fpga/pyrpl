@@ -405,10 +405,14 @@ class SpectrumAnalyzer(AcquisitionModule):
         doc="input2 for baseband mode",
     )
     display_input1_baseband = BoolProperty(
-        default=True, doc="should input1 spectrum be displayed in baseband-mode?"
+        default=True,
+        label="display input1",
+        doc="should input1 spectrum be displayed in baseband-mode?",
     )
     display_input2_baseband = BoolProperty(
-        default=True, doc="should input2 spectrum be displayed in baseband-mode?"
+        default=True,
+        label="display input2",
+        doc="should input2 spectrum be displayed in baseband-mode?",
     )
     display_cross_amplitude = BoolProperty(
         default=True,
@@ -426,7 +430,7 @@ class SpectrumAnalyzer(AcquisitionModule):
         options=Scope.decimations, doc="Decimation setting for the scope."
     )
 
-    acbandwidth = SpecAnAcBandwidth(call_setup=True)
+    acbandwidth = SpecAnAcBandwidth(call_setup=True, label="ac bandwidth")
 
     def __init__(self, parent, name=None):
         super().__init__(parent, name=name)
