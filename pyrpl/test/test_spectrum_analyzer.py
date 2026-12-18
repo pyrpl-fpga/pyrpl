@@ -496,7 +496,11 @@ class TestSpectrumAnalyzer(TestPyrpl):
         )
         for curve in curves:  # the settings of the run, including rbw
             assert curve.params["rbw"] == self.sa.attributes_last_run["rbw"]
-        self.curves.extend(curves)
+        # the other channel and the cross spectrum are childs of the first
+        # curve (the curve viewer lists and plots them together)
+        assert curves[0].params["childs"] == [curves[1].pk, curves[2].pk]
+        assert curves[1].params["parent"] == curves[2].params["parent"] == curves[0].pk
+        self.curves.extend(curves)  # deleted in any order by the teardown
 
     @pytest.mark.simulation
     def test_save_curve_iq(self):

@@ -120,6 +120,28 @@ Software
   also returns False when the lockbox is unlocked or relocked during the
   sleep; add ``sleep_while_locked_async()``
 - curve viewer: "save params" saves the edited parameters of the curve
+- curve viewer reworked (issues #256 and #262): resizable panes; the list
+  shows the id, name and date of the curves as a tree (the curves saved
+  together under the first one), updates by itself when a curve is saved or
+  deleted (also by another program), and can be filtered by name; ticked
+  curves are plotted together with the selected one (``overlay``), with the
+  curves listed under it (``show_childs``); the axes are labeled from the
+  module that saved the curve, with a log frequency axis for network analyzer
+  curves saved in log scale (``log_x``), an option to unwrap the phase, and
+  spectra in their display unit; the name and a comment can be edited and
+  saved with the parameters; "Export..." writes the curve to a CSV file;
+  "Delete" asks for a confirmation
+- curves: ``CurveDB.index()`` lists the names, dates and hierarchy of the
+  saved curves from a cache file (``index.json`` in the curve directory),
+  reading only the curves saved since; ``CurveDB.add_listener()`` calls a
+  function when a curve is saved or deleted; deleting a curve whose parent
+  or children were already deleted no longer raises
+- saved curves record the module that saved them (``module``,
+  ``module_class``), the date and the version of PyRPL; the second channel of
+  the scope, and the other spectra of the spectrum analyzer in baseband mode,
+  are saved as children of the first curve
+- multi-line text fields (e.g. the parameters of the curve viewer) show
+  their text as plain text, even when it looks like HTML
 - network analyzer: the example of its documentation works (issue #435)
 - network analyzer: ``unwrap_phase`` unwraps the plotted and exported phase
   along the sweep, so that it continues beyond +-180 deg instead of jumping

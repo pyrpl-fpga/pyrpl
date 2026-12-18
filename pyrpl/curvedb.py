@@ -27,13 +27,29 @@
 # For full performance, download pyinstruments to replace this class
 # otherwise you can custimize here what is to be done to your data
 #
+import contextlib
+import datetime
+import json
 import logging
 import os
 import pickle as file_backend
+import weakref
 
 import numpy as np
 
 # import json as file_backend  # currently unable to store pandas
+
+logger = logging.getLogger(name=__name__)
+
+
+def _json_value(value):
+    """value converted to a type that json can store (int, str or None)"""
+    if value is None or isinstance(value, (bool, str)):
+        return value
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return str(value)
 
 
 # optional override of CurveDB class with custom module, as defined in
@@ -61,6 +77,12 @@ except (ImportError, AttributeError, KeyError, TypeError):
     class CurveDB:
         _dirname = user_curve_dir
         file_extension = ".dat"
+        # cache of the names, dates and hierarchy of the curves (see index())
+        index_filename = "index.json"
+        _index_version = 1
+        # functions called as listener(event, pk) when a curve is saved
+        # (event "save") or deleted ("delete"), see add_listener()
+        _listeners = []
 
         if not os.path.exists(
             _dirname
@@ -139,19 +161,149 @@ except (ImportError, AttributeError, KeyError, TypeError):
             elif isinstance(curve, list):
                 return [CurveDB.get(c) for c in curve]
             else:
-                with open(
-                    os.path.join(CurveDB._dirname, str(curve) + cls.file_extension),
-                    "rb" if file_backend.__name__ == "pickle" else "r",
-                ) as f:
-                    # rb is for compatibility with python 3
-                    # see http://stackoverflow.com/questions/5512811/builtins-typeerror-must-be-str-not-bytes
-                    curve = CurveDB()
-                    curve._pk, curve.params, data = file_backend.load(f)
-                    curve.data = tuple([np.asarray(a) for a in data])
+                pk, params, data = cls._load_file(curve)
+                curve = CurveDB()
+                curve._pk, curve.params = pk, params
+                curve.data = tuple([np.asarray(a) for a in data])
                 if isinstance(curve.data, XYSeries):  # for backwards compatibility
                     x, y = curve.data.index.values, curve.data.values
                     curve.data = (x, y)
                 return curve
+
+        @classmethod
+        def _filename(cls, pk):
+            return os.path.join(cls._dirname, str(pk) + cls.file_extension)
+
+        @classmethod
+        def _load_file(cls, pk):
+            """returns the content [pk, params, data] of the file of curve pk"""
+            # rb is for compatibility with python 3, see
+            # http://stackoverflow.com/questions/5512811/builtins-typeerror-must-be-str-not-bytes
+            mode = "rb" if file_backend.__name__ == "pickle" else "r"
+            with open(cls._filename(pk), mode) as f:
+                return file_backend.load(f)
+
+        @classmethod
+        def exists(cls, pk):
+            """whether a curve with this pk is saved"""
+            try:
+                return os.path.getsize(cls._filename(int(pk))) > 0
+            except (OSError, TypeError, ValueError):
+                return False
+
+        @classmethod
+        def add_listener(cls, listener):
+            """
+            Calls listener(event, pk) each time a curve is saved (event "save")
+            or deleted ("delete") in this process. Only a weak reference to the
+            listener is kept: the listener of a deleted object is dropped.
+            """
+            if hasattr(listener, "__self__"):  # bound method
+                ref = weakref.WeakMethod(listener)
+            else:
+                ref = weakref.ref(listener)
+            cls._listeners.append(ref)
+
+        @classmethod
+        def remove_listener(cls, listener):
+            cls._listeners[:] = [
+                ref for ref in cls._listeners if ref() is not None and ref() != listener
+            ]
+
+        @classmethod
+        def _notify(cls, event, pk):
+            for ref in list(cls._listeners):
+                listener = ref()
+                if listener is None:
+                    with contextlib.suppress(ValueError):
+                        cls._listeners.remove(ref)
+                    continue
+                try:
+                    listener(event, pk)
+                except Exception:  # a listener must not prevent saving
+                    logger.exception("Error in a listener of the curves.")
+
+        @classmethod
+        def _summary(cls, pk, stat):
+            """name, date, module and hierarchy of curve pk for the index"""
+            summary = {"mtime": stat.st_mtime_ns, "size": stat.st_size}
+            try:
+                _, params, _ = cls._load_file(pk)
+                params = dict(params)
+            except Exception:  # empty (pk reserved, not saved yet) or damaged file
+                summary["error"] = True
+                return summary
+            date = params.get("date")
+            if not date:  # curves saved before the date was recorded
+                date = datetime.datetime.fromtimestamp(stat.st_mtime).isoformat(timespec="seconds")
+            childs = params.get("childs") or []
+            if not isinstance(childs, (list, tuple)):
+                childs = [childs]
+            summary.update(
+                name=str(params.get("name", "")),
+                date=str(date),
+                module=_json_value(params.get("module")),
+                parent=_json_value(params.get("parent")),
+                childs=[_json_value(child) for child in childs],
+            )
+            return summary
+
+        @classmethod
+        def index(cls):
+            """
+            Returns a dict {pk: summary} of all saved curves, where summary is
+            a dict with the keys name, date (ISO format), module, parent (pk
+            or None) and childs (list of pks). A curve whose file cannot be
+            read (e.g. its pk was reserved by another program that has not
+            saved it yet) has the key error instead.
+
+            The summaries are kept in the file index.json of the curve
+            directory: only the curves saved since the last call are read.
+            The index is only a cache: it is rebuilt if it is missing or
+            damaged.
+            """
+            path = os.path.join(cls._dirname, cls.index_filename)
+            try:
+                with open(path) as f:
+                    cache = json.load(f)
+                if cache.get("version") != cls._index_version:
+                    raise ValueError("other version")
+                entries = dict(cache["curves"])
+            except (OSError, ValueError, KeyError, TypeError, AttributeError):
+                entries = {}
+            curves = {}
+            changed = False
+            with os.scandir(cls._dirname) as directory:
+                for entry in directory:
+                    filename = entry.name
+                    if not filename.endswith(cls.file_extension):
+                        continue
+                    try:
+                        pk = int(filename[: -len(cls.file_extension)])
+                        stat = entry.stat()
+                    except (ValueError, OSError):
+                        continue
+                    key = str(pk)
+                    summary = entries.get(key)
+                    if not (
+                        isinstance(summary, dict)
+                        and summary.get("mtime") == stat.st_mtime_ns
+                        and summary.get("size") == stat.st_size
+                    ):
+                        summary = cls._summary(pk, stat)
+                        changed = True
+                    curves[key] = summary
+            if changed or len(curves) != len(entries):
+                temporary = f"{path}.{os.getpid()}.tmp"
+                try:
+                    with open(temporary, "w") as f:
+                        json.dump({"version": cls._index_version, "curves": curves}, f)
+                    os.replace(temporary, path)  # other programs never read half a file
+                except OSError as e:
+                    logger.debug("Could not write the index of the curves: %s", e)
+                    with contextlib.suppress(OSError):
+                        os.remove(temporary)
+            return {int(key): summary for key, summary in curves.items()}
 
         def save(self):
             with open(
@@ -165,9 +317,14 @@ except (ImportError, AttributeError, KeyError, TypeError):
                     [self.pk, self.params, data],
                     f,
                 )
+            self._notify("save", self.pk)
 
         def delete(self):
-            # remove the file
+            """
+            Deletes the curve and its children, and removes it from the childs
+            of its parent. A curve that was already deleted (e.g. as a child of
+            a deleted curve) is skipped.
+            """
             delpk = self.pk
             parent = self.parent
             childs = self.childs
@@ -176,49 +333,54 @@ except (ImportError, AttributeError, KeyError, TypeError):
                 for child in childs:
                     child.delete()
             self.logger.debug(f"Deleting curve {delpk:d}")
+            filename = self._filename(delpk)
             try:
-                filename = os.path.join(self._dirname, str(self.pk) + self.file_extension)
                 os.remove(filename)
             except OSError:
-                self.logger.warning("Could not find and remove the file %s. ", filename)
+                self.logger.debug("Could not find and remove the file %s. ", filename)
             if parent:
                 # edit the pk list: loading parent.childs would read the
                 # file of this curve, which was just removed
                 childs = [pk for pk in (parent.params.get("childs") or []) if pk != delpk]
                 parent.params["childs"] = childs or None
                 parent.save()
+            self._notify("delete", delpk)
 
         # Implement the following methods if you want to use a hierarchical
         # structure for curves
         @property
         def childs(self):
-            try:
-                childs = self.params["childs"]
-            except KeyError:
+            """the child curves that still exist"""
+            childs = self.params.get("childs")
+            if not childs:
                 return []
-            if childs is None:
-                return []
-            else:
+            if not isinstance(childs, (list, tuple)):
+                childs = [childs]
+            curves = []
+            for pk in childs:
                 try:
-                    return CurveDB.get(childs)
-                except KeyError:
-                    return []
+                    curves.append(CurveDB.get(pk))
+                except (OSError, EOFError, ValueError, TypeError, KeyError):
+                    self.logger.debug("Child curve %s of curve %s not found.", pk, self.pk)
+            return curves
 
         @property
         def parent(self):
-            try:
-                parentid = self.params["parent"]
-            except KeyError:
-                self.logger.debug("No parent found.")
+            """the parent curve, None if there is none or it was deleted"""
+            parentid = self.params.get("parent")
+            if parentid is None:
                 return None
-            else:
+            try:
                 return CurveDB.get(parentid)
+            except (OSError, EOFError, ValueError, TypeError, KeyError):
+                self.logger.debug("Parent curve %s of curve %s not found.", parentid, self.pk)
+                return None
 
         def add_child(self, child_curve):
             child = CurveDB.get(child_curve)
             child.params["parent"] = self.pk
             child.save()
-            childs = self.params["childs"] or []
+            childs = self.params.get("childs") or []
             self.params["childs"] = list(childs + [child.pk])
             self.save()
 
@@ -228,7 +390,11 @@ except (ImportError, AttributeError, KeyError, TypeError):
             Returns:
                 list of int: A list of the primary keys of all CurveDB objects on the computer.
             """
-            pks = [int(f.split(".dat")[0]) for f in os.listdir(cls._dirname) if f.endswith(".dat")]
+            pks = []
+            for filename in os.listdir(cls._dirname):
+                if filename.endswith(cls.file_extension):
+                    with contextlib.suppress(ValueError):  # not a curve file
+                        pks.append(int(filename[: -len(cls.file_extension)]))
             return sorted(pks, reverse=True)
 
         @classmethod

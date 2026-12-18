@@ -761,6 +761,9 @@ class Scope(HardwareModule, AcquisitionModule):
         """
         Saves the curve(s) that is (are) currently displayed in the gui in
         the db_system. Also, returns the list [curve_ch1, curve_ch2]...
+
+        When both channels are saved, the curve of ch2 is a child of the
+        curve of ch1: the curve viewer lists and plots them together.
         """
         d = self.attributes_last_run
         curves = [None, None]
@@ -768,6 +771,8 @@ class Scope(HardwareModule, AcquisitionModule):
             if active:
                 d.update({"ch": ch, "name": self.curve_name + " ch" + str(ch + 1)})
                 curves[ch] = self._save_curve(self.data_x, self.data_avg[ch], **d)
+        if curves[0] is not None and curves[1] is not None:
+            curves[0].add_child(curves[1])
         return curves
 
     def _export_columns(self):

@@ -260,10 +260,15 @@ class TextAttributeWidget(StringAttributeWidget):
 
     def _make_widget(self):
         self.widget = QtWidgets.QTextEdit()
+        self.widget.setAcceptRichText(False)
         self.widget.textChanged.connect(self.write_widget_value_to_attribute)
 
     def _get_widget_value(self):
         return str(self.widget.toPlainText())
+
+    def _set_widget_value(self, new_value):
+        # setText would interpret a text that looks like HTML (e.g. "<b>")
+        self.widget.setPlainText(new_value)
 
 
 class NumberAttributeWidget(BaseAttributeWidget):

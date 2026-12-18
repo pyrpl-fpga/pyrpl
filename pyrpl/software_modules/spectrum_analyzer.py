@@ -583,11 +583,11 @@ class SpectrumAnalyzer(AcquisitionModule):
         # conversion to dBm scale
         return 10.0 * np.log10(data) + 30.0
 
-    def data_to_unit(self, data, unit, rbw):
+    @staticmethod
+    def data_to_unit(data, unit, rbw):
         """
         Converts the array 'data', assumed to be in 'Vpk^2', into the
-        specified unit. Unit can be anything in ['Vpk^2', 'dB(Vpk^2)',
-        'Vrms^2', 'dB(Vrms^2)', 'Vrms', 'Vrms^2/Hz'].
+        specified unit, one of the options of display_unit.
         Since some units require a rbw for the conversion, it is an explicit
         argument of the function.
         """
@@ -807,6 +807,10 @@ class SpectrumAnalyzer(AcquisitionModule):
         The curve parameters are the settings of the last run, including
         the rbw, which is needed to convert the data (in Vpk^2) into a
         spectral density.
+
+        In baseband mode, the curves saved after the first one (the other
+        channel, the cross spectrum) are its children: the curve viewer lists
+        and plots them together.
         """
         if not self.baseband:
             d = dict(self.attributes_last_run)
@@ -828,6 +832,9 @@ class SpectrumAnalyzer(AcquisitionModule):
                 curves.append(
                     self._save_curve(self.data_x, self.data_avg[2] + 1j * self.data_avg[3], **d)
                 )
+            saved = [curve for curve in curves if curve is not None]
+            for child in saved[1:]:
+                saved[0].add_child(child)
             return curves
 
     def _export_columns(self):
