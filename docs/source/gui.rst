@@ -182,6 +182,19 @@ the selected signals over time on the right. It is described in
 :doc:`user_guide/scpi_server`.
 
 
+.. _curve-viewer-widget-label:
+
+Curve Viewer Widget
+===================
+
+The curve viewer shows the list of the saved curves on the left, the plot of
+the selected curve (and of the ticked ones) in the middle, and the name,
+comment and parameters of the selected curve on the right. The panes can be
+resized by dragging their borders.
+
+.. automodule:: pyrpl.software_modules.curve_viewer
+
+
 .. _profile-widgets-label:
 
 Widgets of the FPGA profiles

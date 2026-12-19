@@ -22,7 +22,123 @@ from .spinbox import (
     NumberSpinBox,
     TimeSpinBox,
     format_with_unit,
+    line_edit_padding,
+    text_width,
 )
+
+
+class ComboBox(QtWidgets.QComboBox):
+    """
+    QComboBox that the mouse wheel does not change: the wheel scrolls the
+    window instead, so that scrolling over a combo box no longer changes a
+    setting by accident. It takes the focus on click or Tab only.
+
+    With max_chars, the box is at most about max_chars characters wide: a
+    longer current option is shortened with an ellipsis in its middle, and the
+    list shows every option entirely.
+    """
+
+    def __init__(self, *args, max_chars=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.max_chars = max_chars
+        self.setFocusPolicy(QtCore.Qt.StrongFocus)
+
+    def wheelEvent(self, event):
+        event.ignore()  # handled by the parents, e.g. a scroll area
+
+    def _style_option(self):
+        option = QtWidgets.QStyleOptionComboBox()
+        self.initStyleOption(option)
+        return option
+
+    def _limit_width(self, hint):
+        if self.max_chars is not None:
+            # the box around the text: frame, margins and arrow
+            box = self.style().sizeFromContents(
+                QtWidgets.QStyle.CT_ComboBox,
+                self._style_option(),
+                QtCore.QSize(0, hint.height()),
+                self,
+            )
+            limit = box.width() + self.fontMetrics().averageCharWidth() * self.max_chars
+            hint.setWidth(min(hint.width(), limit))
+        return hint
+
+    def sizeHint(self):
+        return self._limit_width(super().sizeHint())
+
+    def minimumSizeHint(self):
+        return self._limit_width(super().minimumSizeHint())
+
+    def showPopup(self):
+        # the list is wide enough for every option, even if the box is not
+        view = self.view()
+        width = view.sizeHintForColumn(0) + 2 * view.frameWidth()
+        if self.count() > self.maxVisibleItems():
+            width += view.verticalScrollBar().sizeHint().width()
+        view.setMinimumWidth(width)
+        super().showPopup()
+
+    def paintEvent(self, event):
+        option = self._style_option()
+        field = self.style().subControlRect(
+            QtWidgets.QStyle.CC_ComboBox, option, QtWidgets.QStyle.SC_ComboBoxEditField, self
+        )
+        text = option.currentText
+        # the style draws the text with a margin of 1 px on each side
+        room = field.width() - 2
+        if self.isEditable() or text_width(self, text) <= room:
+            return super().paintEvent(event)
+        # as QComboBox.paintEvent, with the text shortened in its middle (the
+        # end of a module path, e.g. 'output1', tells the options apart)
+        painter = QtWidgets.QStylePainter(self)
+        painter.setPen(self.palette().color(QtGui.QPalette.Text))
+        painter.drawComplexControl(QtWidgets.QStyle.CC_ComboBox, option)
+        option.currentText = self.fontMetrics().elidedText(text, QtCore.Qt.ElideMiddle, room)
+        painter.drawControl(QtWidgets.QStyle.CE_ComboBoxLabel, option)
+
+
+class CheckBox(QtWidgets.QCheckBox):
+    """
+    QCheckBox as tall as a one-line text field. The style draws the box in
+    the middle of that height, so the box lines up with the fields of the
+    settings next to it instead of with their top edge.
+    """
+
+    _field_height = None
+
+    def field_height(self):
+        """Height of a one-line text field in the font of the check box."""
+        if self._field_height is None:
+            line = QtWidgets.QLineEdit()
+            line.setFont(self.font())
+            self._field_height = line.sizeHint().height()
+        return self._field_height
+
+    def changeEvent(self, event):
+        if event.type() in (QtCore.QEvent.FontChange, QtCore.QEvent.StyleChange):
+            self._field_height = None
+            self.updateGeometry()
+        super().changeEvent(event)
+
+    def sizeHint(self):
+        hint = super().sizeHint()
+        return QtCore.QSize(hint.width(), max(hint.height(), self.field_height()))
+
+    def minimumSizeHint(self):
+        hint = super().minimumSizeHint()
+        return QtCore.QSize(hint.width(), max(hint.height(), self.field_height()))
+
+
+def widget_label(descriptor, name):
+    """
+    Label of the widget of an attribute: the label of the descriptor if it
+    has one, else the attribute name with spaces instead of underscores.
+    """
+    label = getattr(descriptor, "label", None)
+    if label is not None:
+        return label
+    return name.replace("_", " ")
 
 
 # TODO: try to remove widget_name from here (again)
@@ -37,7 +153,10 @@ class BaseAttributeWidget(QtWidgets.QWidget):
     AttributeWidgets are always contained in a ModuleWidget and should be
     fully managed by this ModuleWidget.
 
-    If widget_name=="", then only the subwidget is shown without label.
+    If widget_name=="", then only the subwidget is shown without label. By
+    default, the label is the label of the attribute (the attribute name with
+    spaces instead of underscores, unless the attribute gives another one),
+    and the tooltip starts with the attribute name.
 
     A minimum widget should implmenet set_widget, _update,
     and possibly module_value.
@@ -50,16 +169,20 @@ class BaseAttributeWidget(QtWidgets.QWidget):
         self.module = module
         self.attribute_name = attribute_name
         if widget_name is None:
-            self.widget_name = self.attribute_name
+            self.widget_name = widget_label(self.attribute_descriptor, self.attribute_name)
         else:
             self.widget_name = widget_name
-        self.setToolTip(self.attribute_descriptor.__doc__)
+        self.setToolTip(self._tooltip())
         self.layout_v = QtWidgets.QVBoxLayout()
         self.layout = self.layout_v
         if self.widget_name != "":
             self.label = QtWidgets.QLabel(self.widget_name)
             self.layout.addWidget(self.label, 0)  # stretch=0
-            self.layout.addStretch(1)
+            # The field stays under its label when the widget is stretched
+            # (the extra height goes to the stretch below the field). The
+            # empty spacer keeps the item indices that module widgets use to
+            # insert widgets below the field (layout_v.insertWidget(3, ...)).
+            self.layout.addSpacing(0)
         self.layout_v.setContentsMargins(0, 0, 0, 0)
         self._make_widget()
         self.layout.addWidget(self.widget, 0)  # stretch=0
@@ -68,6 +191,13 @@ class BaseAttributeWidget(QtWidgets.QWidget):
         self.write_attribute_value_to_widget()
         # this is very nice for debugging, but should probably be removed later
         setattr(self.module, "_" + self.attribute_name + "_widget", self)
+
+    def _tooltip(self):
+        """The attribute name (the label may differ from it), then its doc."""
+        doc = self.attribute_descriptor.__doc__ or ""
+        if self.widget_name == self.attribute_name:
+            return doc
+        return f"{self.attribute_name}\n{doc}" if doc else self.attribute_name
 
     @property
     def attribute_descriptor(self):
@@ -183,18 +313,43 @@ class BaseAttributeWidget(QtWidgets.QWidget):
 class StringAttributeWidget(BaseAttributeWidget):
     """
     Widget for string values.
+
+    The field is at least min_chars characters wide (attribute of the
+    property, else of the widget class) and widens to show its whole text, up
+    to max_fit_width px (None: no limit).
     """
+
+    min_chars = 10
+    max_fit_width = 200
 
     def _make_widget(self):
         self.widget = QtWidgets.QLineEdit()
-        self.widget.setMaximumWidth(200)
+        if self.max_fit_width is not None:
+            self.widget.setMaximumWidth(self.max_fit_width)
         self.widget.textChanged.connect(self.write_widget_value_to_attribute)
+        self.widget.textChanged.connect(self._fit_text)  # while typing
+        self._fit_text()
+
+    def _fit_text(self):
+        """Sets the minimum width of the field so that its text fits."""
+        min_chars = getattr(self.attribute_descriptor, "min_chars", self.min_chars)
+        width = max(
+            text_width(self.widget, "x" * min_chars),
+            text_width(self.widget, self.widget.text()),
+        )
+        # + 1 px: QLineEdit scrolls when the text and the cursor exceed the room
+        width += 1 + line_edit_padding(self.widget)
+        if self.max_fit_width is not None:
+            width = min(width, self.max_fit_width)
+        self.widget.setMinimumWidth(width)
 
     def _get_widget_value(self):
         return str(self.widget.text())
 
     def _set_widget_value(self, new_value):
         self.widget.setText(new_value)
+        self._fit_text()  # setText emits no textChanged: signals are blocked
+        self.widget.setCursorPosition(0)  # the start of a text that does not fit
 
 
 class ReadOnlyStringAttributeWidget(StringAttributeWidget):
@@ -203,41 +358,15 @@ class ReadOnlyStringAttributeWidget(StringAttributeWidget):
     text can be selected and copied, not edited.
 
     The field is at least min_chars characters wide (attribute of the property)
-    and widens to show its whole text.
+    and widens to show its whole text, however long.
     """
+
+    min_chars = 20
+    max_fit_width = None
 
     def _make_widget(self):
         super()._make_widget()
         self.widget.setReadOnly(True)
-        self.widget.setMaximumWidth(16777215)  # QWIDGETSIZE_MAX: no 200 px cap
-        self._fit_text()
-
-    @staticmethod
-    def _advance(metrics, text):
-        """width of text (QFontMetrics.width before Qt 5.11)"""
-        if hasattr(metrics, "horizontalAdvance"):
-            return metrics.horizontalAdvance(text)
-        return metrics.width(text)
-
-    def _fit_text(self):
-        """Sets the minimum width of the field so that its text fits."""
-        # frame and margins: QLineEdit.sizeHint adds them to 17 times the
-        # width of 'x', rounded to pixels (not the width of 17 'x', which
-        # differs when the font has fractional widths)
-        x_width = self._advance(self.widget.fontMetrics(), "x")
-        padding = max(self.widget.sizeHint().width() - 17 * x_width, 0)
-        metrics = QtGui.QFontMetricsF(self.widget.font())
-        min_chars = getattr(self.attribute_descriptor, "min_chars", 20)
-        width = max(
-            self._advance(metrics, "x" * min_chars),
-            self._advance(metrics, self.widget.text()),
-        )
-        self.widget.setMinimumWidth(int(np.ceil(width)) + padding)
-
-    def _set_widget_value(self, new_value):
-        super()._set_widget_value(new_value)
-        self._fit_text()
-        self.widget.setCursorPosition(0)
 
     @property
     def widget_value(self):
@@ -260,10 +389,15 @@ class TextAttributeWidget(StringAttributeWidget):
 
     def _make_widget(self):
         self.widget = QtWidgets.QTextEdit()
+        self.widget.setAcceptRichText(False)
         self.widget.textChanged.connect(self.write_widget_value_to_attribute)
 
     def _get_widget_value(self):
         return str(self.widget.toPlainText())
+
+    def _set_widget_value(self, new_value):
+        # setText would interpret a text that looks like HTML (e.g. "<b>")
+        self.widget.setPlainText(new_value)
 
 
 class NumberAttributeWidget(BaseAttributeWidget):
@@ -551,7 +685,7 @@ class ListComboBox(QtWidgets.QWidget):
         self.options = list(options)
         self.format_option = format_option
         for _i in range(number):
-            combo = QtWidgets.QComboBox()
+            combo = ComboBox()
             self.combos.append(combo)
             combo.addItems(self._labels())
             combo.currentIndexChanged.connect(self.value_changed)
@@ -616,6 +750,10 @@ class FilterAttributeWidget(BaseAttributeWidget):
             self.number = 1
         self.options = getattr(module.__class__, attribute_name).valid_frequencies(module)
         super().__init__(module, attribute_name, widget_name=widget_name)
+        if self.number == 0:
+            # the FPGA profile has no filter stage here (e.g. no PID input
+            # filter in the default profile): no empty label
+            self.hide()
 
     def _make_widget(self):
         """
@@ -652,8 +790,12 @@ class SelectAttributeWidget(BaseAttributeWidget):
     Multiple choice property.
     """
 
+    # the box is at most about this many characters wide (longer options,
+    # e.g. 'lockbox.outputs.output1', are shortened in the box, not the list)
+    max_chars = 16
+
     def _make_widget(self):
-        self.widget = QtWidgets.QComboBox()
+        self.widget = ComboBox(max_chars=self.max_chars)
         self.widget.addItems(self.options)
         self.widget.currentIndexChanged.connect(self.write_widget_value_to_attribute)
 
@@ -718,7 +860,7 @@ class TimeSelectAttributeWidget(SelectAttributeWidget):
     units = TIME_UNITS
 
     def _make_widget(self):
-        self.widget = QtWidgets.QComboBox()
+        self.widget = ComboBox()
         self.widget.addItems(self._labels())
         self.widget.currentIndexChanged.connect(self.write_widget_value_to_attribute)
 
@@ -774,7 +916,7 @@ class BoolAttributeWidget(BaseAttributeWidget):
     """
 
     def _make_widget(self):
-        self.widget = QtWidgets.QCheckBox()
+        self.widget = CheckBox()
         self.widget.stateChanged.connect(self.write_widget_value_to_attribute)
 
     def _get_widget_value(self):
@@ -803,7 +945,7 @@ class BoolIgnoreAttributeWidget(BoolAttributeWidget):
         Sets the widget (here a QCheckbox)
         :return:
         """
-        self.widget = QtWidgets.QCheckBox()
+        self.widget = CheckBox()
         self.widget.setTristate(True)
         self.widget.stateChanged.connect(self.write_widget_value_to_attribute)
         self.setToolTip("Checked:\t    on\nUnchecked: off\nGrey:\t    ignore")

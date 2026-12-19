@@ -120,6 +120,52 @@ Software
   also returns False when the lockbox is unlocked or relocked during the
   sleep; add ``sleep_while_locked_async()``
 - curve viewer: "save params" saves the edited parameters of the curve
+- curve viewer reworked (issues #256 and #262): resizable panes; the list
+  shows the id, name and date of the curves as a tree (the curves saved
+  together under the first one), updates by itself when a curve is saved or
+  deleted (also by another program), and can be filtered by name; ticked
+  curves are plotted together with the selected one (``overlay``), with the
+  curves listed under it (``show_childs``); the axes are labeled from the
+  module that saved the curve, with a log frequency axis for network analyzer
+  curves saved in log scale (``log_x``), an option to unwrap the phase, and
+  spectra in their display unit; the name and a comment can be edited and
+  saved with the parameters; "Export..." writes the curve to a CSV file;
+  "Delete" asks for a confirmation
+- curves: ``CurveDB.index()`` lists the names, dates and hierarchy of the
+  saved curves from a cache file (``index.json`` in the curve directory),
+  reading only the curves saved since; ``CurveDB.add_listener()`` calls a
+  function when a curve is saved or deleted; deleting a curve whose parent
+  or children were already deleted no longer raises
+- saved curves record the module that saved them (``module``,
+  ``module_class``), the date and the version of PyRPL; the second channel of
+  the scope, and the other spectra of the spectrum analyzer in baseband mode,
+  are saved as children of the first curve
+- multi-line text fields (e.g. the parameters of the curve viewer) show
+  their text as plain text, even when it looks like HTML
+- GUI: number fields are as wide as their values in the font of the GUI
+  (they were measured in a 12 pt font: a third too wide for the 9 pt font of
+  Windows, and too narrow for larger fonts, which cut the values), and their
+  buttons stay next to them in wider cells; the unit of frequencies and times
+  is a narrower button with a menu of the units; read-only result fields
+  (e.g. ``lock_error``) are 34 px narrower with the Windows style
+- GUI: labels are the attribute names with spaces instead of underscores, or
+  a shorter label given to the property (``label=``, e.g. "differential
+  mode"); the tooltip starts with the attribute name; method buttons are
+  named the same way
+- GUI: the mouse wheel no longer changes combo boxes (it scrolls the window);
+  a combo box is at most about 16 characters wide (a longer option is
+  shortened in the box, the list shows it entirely); filters that the FPGA
+  profile does not have (e.g. the PID input filter of the ``default``
+  profile) no longer leave an empty label
+- GUI: fields stay right under their labels when a column next to them is
+  taller (they drifted down, e.g. in the IQ panel), and check boxes are
+  centred on the fields next to them; the spectrum analyzer settings are on
+  two aligned rows, with ``acbandwidth`` among the iq-mode settings that
+  it belongs to
+- GUI: text fields widen to show their whole text, up to 200 px (the curve
+  name next to the run buttons showed e.g. "trumanalyzer curve")
+- lockbox: removing an input, or closing the tab of an output, asks for a
+  confirmation
 - network analyzer: the example of its documentation works (issue #435)
 - network analyzer: ``unwrap_phase`` unwraps the plotted and exported phase
   along the sweep, so that it continues beyond +-180 deg instead of jumping

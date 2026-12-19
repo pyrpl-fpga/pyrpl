@@ -554,7 +554,9 @@ class Iq(FilterModule):
 
     gain = IqGain(doc="gain of the iq module (see drawing)")
 
-    acbandwidth = IqAcbandwidth(doc="positive corner frequency of input high pass filter")
+    acbandwidth = IqAcbandwidth(
+        doc="positive corner frequency of input high pass filter", label="ac bandwidth"
+    )
 
     def synchronize_iqs(self):
         """

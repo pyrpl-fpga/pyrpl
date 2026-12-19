@@ -134,16 +134,21 @@ class BaseProperty(BaseAttribute):
     _widget_class = None
     widget = None
     default = None
+    label = None
 
-    def __init__(self, default=None, doc="", ignore_errors=False, call_setup=False):
+    def __init__(self, default=None, doc="", ignore_errors=False, call_setup=False, label=None):
         """
         default: if provided, the value is initialized to it
+        label: label of the widget, if the name with spaces instead of
+            underscores (the default) does not suit
         """
         if default is not None:
             self.default = default
         self.call_setup = call_setup
         self.ignore_errors = ignore_errors
         self.__doc__ = doc
+        if label is not None:
+            self.label = label
 
     def __set__(self, obj, value):
         """
@@ -1592,7 +1597,7 @@ class ProxyProperty(BaseProperty):
         target_module = recursive_getattr(module, self.path_to_target_module)
         target_descriptor = recursive_getattr(module, self.path_to_target_descriptor)
         if widget_name is None:
-            widget_name = self.name
+            widget_name = self.label if self.label is not None else self.name.replace("_", " ")
         # return recursive_getattr(module,
         #                         self.path_to_target_descriptor +
         #                         '._create_widget')(target_module,

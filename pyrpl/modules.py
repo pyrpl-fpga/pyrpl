@@ -16,6 +16,7 @@ file.
 """
 
 import contextlib
+import datetime
 import logging
 import string
 from collections import OrderedDict
@@ -615,7 +616,17 @@ class Module(metaclass=ModuleMetaClass):
         :param  y_values: numpy array with y values
         :param  attributes: extra curve parameters (such as relevant module
         settings)
+
+        The parameters also record the module that saved the curve (module,
+        module_class), the date and the version of PyRPL, unless attributes
+        sets them: the curve viewer uses them to label the axes.
         """
+        from . import __version__
+
+        attributes.setdefault("module", self.name)
+        attributes.setdefault("module_class", type(self).__name__)
+        attributes.setdefault("date", datetime.datetime.now().isoformat(timespec="seconds"))
+        attributes.setdefault("pyrpl_version", __version__)
         curve = CurveDB.create(x_values, y_values, **attributes)
         return curve
 

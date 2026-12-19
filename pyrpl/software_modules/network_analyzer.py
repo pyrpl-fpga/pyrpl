@@ -166,6 +166,7 @@ class NetworkAnalyzer(AcquisitionModule, SignalModule):
     )
     q_factor_min = FloatProperty(
         default=10,
+        label="Q factor min",
         call_setup=True,
         doc="When auto_bandwidth is on, the bandwidth is updated"
         "at low frequency to make sure it is never larger"
@@ -174,7 +175,7 @@ class NetworkAnalyzer(AcquisitionModule, SignalModule):
     auto_amplitude = BoolProperty(default=False, call_setup=True)
     auto_amp_min = FloatProperty(default=0.0001, call_setup=True)
     auto_amp_max = FloatProperty(default=1.0, call_setup=True)
-    target_dbv = FloatProperty(default=-80, call_setup=True)
+    target_dbv = FloatProperty(default=-80, call_setup=True, label="target dBV")
 
     # input = ProxyProperty('iq.input')
     output_direct = SelectProperty(options=all_output_directs, default="off", call_setup=True)
@@ -210,6 +211,7 @@ class NetworkAnalyzer(AcquisitionModule, SignalModule):
     logscale = LogScaleProperty(default=True, call_setup=True)
     acbandwidth = NaAcBandwidth(
         default=50.0,
+        label="ac bandwidth",
         doc="Bandwidth of the input high-pass filter of the na.",
         call_setup=True,
     )

@@ -6,6 +6,46 @@ from qtpy import QtCore, QtGui, QtWidgets
 
 integer_types = (int,)
 
+
+def text_width(widget, text):
+    """Width [px] of text in the font of widget (fractional widths rounded up)."""
+    metrics = QtGui.QFontMetricsF(widget.font())
+    if hasattr(metrics, "horizontalAdvance"):
+        width = metrics.horizontalAdvance(text)
+    else:  # Qt < 5.11
+        width = metrics.width(text)
+    return int(np.ceil(width))
+
+
+def line_edit_padding(line_edit):
+    """
+    Width [px] of a QLineEdit that its text cannot use: the frame, the text
+    margins and the 2 px margin on each side, as QLineEdit.paintEvent computes
+    them. QLineEdit.sizeHint is no guide: the Windows style adds 34 px to it.
+    """
+    width = 100
+    try:
+        option = QtWidgets.QStyleOptionFrame()
+        line_edit.initStyleOption(option)
+    except (AttributeError, TypeError):  # bindings without initStyleOption
+        # QLineEdit.sizeHint: 17 times the width of 'x' plus the padding
+        return max(line_edit.sizeHint().width() - 17 * text_width(line_edit, "x"), 0)
+    option.rect = QtCore.QRect(0, 0, width, line_edit.sizeHint().height())
+    contents = line_edit.style().subElementRect(
+        QtWidgets.QStyle.SE_LineEditContents, option, line_edit
+    )
+    margins = line_edit.textMargins()
+    room = contents.width() - margins.left() - margins.right() - 2 * 2
+    return width - room
+
+
+def line_edit_width(line_edit, text):
+    """Width [px] of line_edit in which text fits without scrolling."""
+    # QLineEdit scrolls the text when its rounded width + 1 px (the cursor)
+    # exceeds the room left by the padding
+    return text_width(line_edit, text) + 1 + line_edit_padding(line_edit)
+
+
 # (name, size in the base unit) for widgets showing values in engineering units
 FREQUENCY_UNITS = (("Hz", 1.0), ("kHz", 1e3), ("MHz", 1e6))
 TIME_UNITS = (("µs", 1e-6), ("ms", 1e-3), ("s", 1.0))
@@ -112,6 +152,9 @@ class NumberSpinBox(QtWidgets.QWidget):
         self.change_timer.setInterval(int(np.ceil(self.change_interval * 1000)))
         self.change_timer.timeout.connect(self.continue_step)
         self.make_layout()
+        # as wide as its contents: in a wider grid cell, the buttons stay next
+        # to the field
+        self.setSizePolicy(QtWidgets.QSizePolicy.Fixed, QtWidgets.QSizePolicy.Fixed)
         self.update_tooltip()
         self.set_min_size()
         self.val = 0
@@ -148,8 +191,18 @@ class NumberSpinBox(QtWidgets.QWidget):
         self.up.released.connect(self.finish_step)
         self.down.released.connect(self.finish_step)
         self.line.editingFinished.connect(self.validate)
+        # the width of the field follows its font and style
+        self.line.installEventFilter(self)
         self._button_up_down = False
         self._button_down_down = False
+
+    def eventFilter(self, obj, event):
+        if obj is getattr(self, "line", None) and event.type() in (
+            QtCore.QEvent.FontChange,
+            QtCore.QEvent.StyleChange,
+        ):
+            self.set_min_size()
+        return super().eventFilter(obj, event)
 
     # keyboard interface
     def keyPressEvent(self, event):
@@ -246,12 +299,10 @@ class NumberSpinBox(QtWidgets.QWidget):
 
     def set_min_size(self):
         """
-        sets the min size for content to fit.
+        Sets the width of the field to show its widest value (widest_text)
+        entirely, in the font of the field.
         """
-        font = QtGui.QFont("", 0)
-        font_metric = QtGui.QFontMetrics(font)
-        pixel_wide = font_metric.width("0" * self.max_num_letter)
-        self.line.setFixedWidth(pixel_wide)
+        self.line.setFixedWidth(line_edit_width(self.line, self.widest_text))
 
     @property
     def max_num_letter(self):
@@ -259,6 +310,16 @@ class NumberSpinBox(QtWidgets.QWidget):
         Returns the maximum number of letters
         """
         return 5
+
+    @property
+    def widest_text(self):
+        """The widest text that the field must show entirely"""
+        return "0" * self.max_num_letter
+
+    @property
+    def _sign(self):
+        """'-' if the value can be negative, else ''"""
+        return "-" if self.minimum < 0 else ""
 
     def set_log_increment(self):
         # self.up.setText("*")
@@ -410,16 +471,25 @@ class IntSpinBox(NumberSpinBox):
     @property
     def max_num_letter(self):
         """
-        Maximum number of letters in line
+        Maximum number of digits in line (5 for a missing bound)
         """
-        if np.isinf(self.maximum):
-            return super().max_num_letter
-        else:
-            return int(np.log10(np.abs(self.maximum)) + 1)
+        unbounded = super().max_num_letter
+        return max(
+            unbounded if np.isinf(bound) else len(str(int(abs(bound))))
+            for bound in (self.minimum, self.maximum)
+        )
+
+    @property
+    def widest_text(self):
+        return self._sign + "8" * self.max_num_letter
 
     def setMaximum(self, val):  # imitates original QSpinBox API
         super().setMaximum(val)
         self.set_min_size()  # changes with maximum
+
+    def setMinimum(self, val):  # imitates original QSpinBox API
+        super().setMinimum(val)
+        self.set_min_size()  # changes with minimum (sign and digits)
 
 
 class FloatSpinBox(NumberSpinBox):
@@ -459,12 +529,71 @@ class FloatSpinBox(NumberSpinBox):
         return new_val
 
     @property
-    def max_num_letter(self):
-        """
-        Returns the maximum number of letters
-        """
-        # example: -1.123e-23 has 7+decimals(3) letters
-        return self.decimals + 7
+    def widest_text(self):
+        # e.g. -8.8888e+88 (all digits have the same width in common fonts)
+        return self._sign + "8." + "8" * self.decimals + "e+88"
+
+    def setMinimum(self, val):  # imitates original QSpinBox API
+        super().setMinimum(val)
+        self.set_min_size()  # the sign takes room only if the value can be negative
+
+
+class UnitButton(QtWidgets.QToolButton):
+    """
+    Unit selector of a UnitSpinBox: shows the unit and lists the others in a
+    menu. Narrower than a QComboBox, and the mouse wheel does not change it.
+    Imitates the QComboBox API used by UnitSpinBox.
+    """
+
+    currentIndexChanged = QtCore.Signal(int)
+
+    def __init__(self, names):
+        super().__init__()
+        self._names = list(names)
+        self._index = 0
+        menu = QtWidgets.QMenu(self)
+        for index, name in enumerate(self._names):
+            action = menu.addAction(name)
+            action.triggered.connect(lambda _checked=False, i=index: self.setCurrentIndex(i))
+        self.setMenu(menu)
+        self.setPopupMode(QtWidgets.QToolButton.InstantPopup)
+        self.setFocusPolicy(QtCore.Qt.ClickFocus)
+        self.setToolTip("unit")
+        self.setText(self._names[0])
+        self._fit_width()
+
+    def _fit_width(self):
+        """As wide as the widest unit: the field does not move when the unit changes."""
+        widths = []
+        for name in self._names:
+            self.setText(name)
+            widths.append(self.sizeHint().width())
+        self.setText(self.currentText())
+        self.setFixedWidth(max(widths))
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() in (QtCore.QEvent.FontChange, QtCore.QEvent.StyleChange):
+            self._fit_width()
+
+    def count(self):
+        return len(self._names)
+
+    def itemText(self, index):
+        return self._names[index]
+
+    def currentIndex(self):
+        return self._index
+
+    def currentText(self):
+        return self._names[self._index]
+
+    def setCurrentIndex(self, index):
+        changed = index != self._index
+        self._index = index
+        self.setText(self._names[index])
+        if changed:
+            self.currentIndexChanged.emit(index)
 
 
 class UnitSpinBox(FloatSpinBox):
@@ -487,9 +616,7 @@ class UnitSpinBox(FloatSpinBox):
 
     def make_layout(self):
         super().make_layout()
-        self.unit = QtWidgets.QComboBox()
-        self.unit.addItems([name for name, _factor in self.units])
-        self.unit.setFocusPolicy(QtCore.Qt.ClickFocus)
+        self.unit = UnitButton([name for name, _factor in self.units])
         self.unit.currentIndexChanged.connect(self.unit_changed)
         self.lay.addWidget(self.unit)
 
@@ -529,9 +656,11 @@ class UnitSpinBox(FloatSpinBox):
         return new_val
 
     @property
-    def max_num_letter(self):
-        # sign, decimal point and a possible exponent
-        return self.digits + 5
+    def widest_text(self):
+        # the unit follows the value, so the value shown is mostly >= 1; the
+        # widest common text is a value below 0.1 in the smallest unit, e.g.
+        # 0.02910383 Hz (all digits have the same width in common fonts)
+        return self._sign + "0." + "8" * (self.digits + 1)
 
 
 class FrequencySpinBox(UnitSpinBox):
