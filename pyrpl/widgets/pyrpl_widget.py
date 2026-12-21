@@ -5,6 +5,8 @@ from traceback import format_exception, format_exception_only
 
 from qtpy import QtCore, QtWidgets
 
+from .theme import apply_theme
+
 
 class ExceptionLauncher(QtCore.QObject):
     #  Used to display exceptions in the status bar of PyrplWidgets
@@ -147,6 +149,7 @@ class PyrplWidget(QtWidgets.QMainWindow):
         self.logger.addHandler(self.handler)
 
         super().__init__()
+        apply_theme(self)
         self.setDockNestingEnabled(True)  # allow dockwidget nesting
         self.setAnimated(True)  # animate docking of dock widgets
 

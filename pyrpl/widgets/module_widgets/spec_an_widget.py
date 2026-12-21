@@ -52,6 +52,7 @@ import logging
 import numpy as np
 from qtpy import QtWidgets
 
+from .. import theme
 from ..attribute_widgets import DataWidget
 from .acquisition_module_widget import AcquisitionModuleWidget
 
@@ -94,7 +95,11 @@ class SpecAnWidget(AcquisitionModuleWidget):
         """
         Sets up the gui.
         """
-        self.ch_col = ("magenta", "blue", "green")
+        self.ch_col = (
+            (theme.DARK_MAGENTA, theme.DARK_BLUE, theme.DARK_GREEN)
+            if theme.dark_theme_enabled()
+            else ("magenta", "blue", "green")
+        )
         self.last_data = None
         self.init_main_layout(orientation="vertical")
         # self.main_layout = QtWidgets.QVBoxLayout()
@@ -109,6 +114,8 @@ class SpecAnWidget(AcquisitionModuleWidget):
         # self.main_layout.addWidget(self.win)
 
         self.win2 = DataWidget(title="Spectrum")
+        if theme.dark_theme_enabled():
+            self.win2._defaultcolors = [*self.ch_col, *self.win2._defaultcolors[3:]]
         self.main_layout.addWidget(self.win2)
 
         # self.plot_item = self.win.addPlot(title="PSD")

@@ -40,6 +40,7 @@ import pyqtgraph as pg
 from qtpy import QtGui, QtWidgets
 
 from ...errors import NotReadyError
+from .. import theme
 from .acquisition_module_widget import AcquisitionModuleWidget
 
 
@@ -54,7 +55,11 @@ class ScopeWidget(AcquisitionModuleWidget):
         """
         self.datas = [None, None]
         self.times = None
-        self.ch_color = ("green", "red", "blue")
+        self.ch_color = (
+            (theme.DARK_GREEN, theme.DARK_RED, theme.DARK_BLUE)
+            if theme.dark_theme_enabled()
+            else ("green", "red", "blue")
+        )
         self.ch_transparency = (
             255,
             255,
