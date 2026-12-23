@@ -10,6 +10,7 @@ pyrpl: # General configuration of the software:
   - NetworkAnalyzer
   - SpectrumAnalyzer
   - Lockbox
+  - SignalPlotter
   - DummyModule
 dummymodule:
   sub1:
