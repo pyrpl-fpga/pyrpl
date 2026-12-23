@@ -471,10 +471,6 @@ class Scope(HardwareModule, AcquisitionModule):
 
     voltage_in2 = FloatRegister(0x158, bits=14, norm=2**13, doc="in2 current value [volts]")
 
-    voltage_out1 = FloatRegister(0x164, bits=14, norm=2**13, doc="out1 current value [volts]")
-
-    voltage_out2 = FloatRegister(0x168, bits=14, norm=2**13, doc="out2 current value [volts]")
-
     ch1_firstpoint = FloatRegister(0x10000, bits=14, norm=2**13, doc="1 sample of ch1 data [volts]")
 
     ch2_firstpoint = FloatRegister(0x20000, bits=14, norm=2**13, doc="1 sample of ch2 data [volts]")
