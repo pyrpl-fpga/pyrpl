@@ -238,6 +238,21 @@ run_iq_trigger_tb.bat
 It checks immediate mode, first and repeated rising-edge starts, per-IQ
 rearming, falling-edge behavior, and global IQ synchronization rearming.
 
+The advanced trigger and the bursts of the ASGs are tested on the complete ASG
+module:
+
+```bat
+cd pyrpl\fpga
+run_asg_trigger_tb.bat
+```
+
+It checks that each ASG follows its own trigger settings and runs for the
+programmed duration, the rearming, the inverted trigger, the raw pin when the
+advanced trigger is disabled, and the number of bursts with and without delay
+between them. Success is reported as
+`ASG_TRIGGER_TEST_PASS`. The images built with this wiring have the capability
+`asg_advanced_trigger`; `Asg.enable_advanced_trigger()` refuses the others.
+
 To load an unpublished build for hardware testing while retaining the correct
 Python contract, select its profile and override only the binary path:
 

@@ -2,7 +2,7 @@
   "id": "no_iir",
   "description": "Three-IQ profile without IIR and with four-stage PID input filters",
   "abi_version": 1,
-  "capabilities": ["iq", "pid", "three_pids", "pid_input_filters", "pwm"],
+  "capabilities": ["asg_advanced_trigger", "iq", "pid", "three_pids", "pid_input_filters", "pwm"],
   "hardware_modules": [
     "HK", "AMS", "Scope", "Sampler", "Asg0", "Asg1",
     "Pwm", "Pwm", "Iq", "Iq", "Iq", "Pid", "Pid", "Pid", "Trig"

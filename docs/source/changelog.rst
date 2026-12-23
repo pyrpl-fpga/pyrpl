@@ -32,6 +32,11 @@ FPGA
   widget (``arithmetic`` profile)
 - add a band-limited PID derivative (``pid_derivative`` and ``arithmetic``
   profiles)
+- the advanced trigger of each ASG uses its own settings: those of ``asg0`` and
+  ``asg1`` were swapped (images with the capability ``asg_advanced_trigger``)
+- ASG bursts without delay (``delay_between_bursts = 0``) end: the first burst
+  never did. A level trigger (``ext_raw``, ``high``) no longer interrupts the
+  waveform for 8 ns at the end of some periods (same images)
 
 Software
 
@@ -119,6 +124,12 @@ Software
   module (it read up to +-585)
 - ``scope.voltage_out1`` and ``scope.voltage_out2`` are removed: they read parts
   of the trigger timestamp. Use ``sampler.out1`` and ``sampler.out2``
+- ``asg.enable_advanced_trigger()`` works again (it always raised an error) and
+  stops the output after ``duration``; it needs an FPGA image with the
+  capability ``asg_advanced_trigger``
+- ``asg.bursts`` is the number of bursts (issue #493): there was one more than
+  asked for. The minimum is 1, one burst per trigger (formerly 0); scripts that
+  compensated for the extra burst must be updated
 - lockbox in notebooks: ``lock()``, ``sleep_while_locked()`` and
   ``Stage.execute()`` work (they raised an error); ``sleep_while_locked()``
   also returns False when the lockbox is unlocked or relocked during the

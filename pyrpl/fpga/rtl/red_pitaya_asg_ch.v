@@ -137,6 +137,7 @@ reg  [   8-1: 0] dly_tick     ;
 reg              dac_do       ;
 reg              dac_rep      ;
 wire             dac_trig     ;
+wire             repeating    ;
 reg              dac_trigr    ;
 
 // state machine
@@ -206,7 +207,12 @@ always @(posedge dac_clk_i) begin
    end
 end
 
-assign dac_trig = (!dac_rep && trig_in) || (dac_rep && |rep_cnt && (dly_cnt == 32'h0)) ;
+// While repetitions are left, each one starts after the end of the previous
+// burst and the delay (dly_cnt can be 0 during a burst: the delay may be 0).
+// Otherwise trig_in starts a burst, or prolongs it: a trigger that stays high
+// lets the waveform continue without interruption between the periods.
+assign repeating = dac_rep && |rep_cnt ;
+assign dac_trig  = repeating ? (!dac_do && (dly_cnt == 32'h0)) : trig_in ;
 
 assign dac_npnt_sub = dac_npnt - {1'b0,set_size_i} - 1;
 assign dac_npnt_sub_neg = dac_npnt_sub[RSZ+16];

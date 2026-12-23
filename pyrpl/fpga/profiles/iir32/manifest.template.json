@@ -2,7 +2,7 @@
   "id": "iir32",
   "description": "Pipelined 32-bit/14-stage IIR profile with two PIDs and three IQs",
   "abi_version": 1,
-  "capabilities": ["iir", "iq", "pid", "pwm"],
+  "capabilities": ["asg_advanced_trigger", "iir", "iq", "pid", "pwm"],
   "hardware_modules": [
     "HK", "AMS", "Scope", "Sampler", "Asg0", "Asg1",
     "Pwm", "Pwm", "Iq", "Iq", "Iq", "Pid", "Pid", "Trig", "IIR"

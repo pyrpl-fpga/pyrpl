@@ -163,7 +163,7 @@ red_pitaya_asg_ch  #(.RSZ (RSZ)) ch [1:0] (
   .dac_rstn_i      ({dac_rstn_i       , dac_rstn_i       }),  // dac reset - active low
   // trigger
   .trig_sw_i       ({trig_b_sw        , trig_a_sw        }),  // software trigger
-  .trig_ext_i      ({at_trig_a        , at_trig_b        }),  // advanced trigger as ext trigger - backwards-compatible with original version
+  .trig_ext_i      ({at_trig_b        , at_trig_a        }),  // advanced trigger as ext trigger - backwards-compatible with original version
   .trig_src_i      ({trig_b_src       , trig_a_src       }),  // trigger source selector
   .trig_done_o     ({trig_b_done      , trig_a_done      }),  // trigger event
   // buffer ctrl
