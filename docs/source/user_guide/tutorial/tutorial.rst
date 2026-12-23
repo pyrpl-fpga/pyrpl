@@ -861,7 +861,7 @@ frequency reference defined by the RedPitaya, the IQ module contains the
 frequency comparator block. This is how you set it up. You have to feed
 the output of this module through a PID block to send it to the analog
 output. As you will see, if your feedback is not already enabled when
-you turn on the module, its integrator will rapidly saturate (-585 is
+you turn on the module, its integrator will rapidly saturate (-1 is
 the maximum value here, while a value of the order of 1e-3 indicates a
 reasonable frequency lock).
 

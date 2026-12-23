@@ -115,6 +115,10 @@ Software
   ones (e.g. the IQ modules that have a given detector)
 - ``iq0.cordic_phase`` and ``iq1.cordic_phase`` read negative phases
   correctly (they read about 2**20 turns)
+- ``iq.pfd_integral`` is in volts, from -1 to 1, like the ``pfd`` signal of the
+  module (it read up to +-585)
+- ``scope.voltage_out1`` and ``scope.voltage_out2`` are removed: they read parts
+  of the trigger timestamp. Use ``sampler.out1`` and ``sampler.out2``
 - lockbox in notebooks: ``lock()``, ``sleep_while_locked()`` and
   ``Stage.execute()`` work (they raised an error); ``sleep_while_locked()``
   also returns False when the lockbox is unlocked or relocked during the

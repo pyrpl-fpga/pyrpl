@@ -13,6 +13,7 @@ from pyrpl.attributes import (
     PhaseRegister,
     SelectRegister,
 )
+from pyrpl.hardware_modules.iq import Iq
 from pyrpl.modules import Module
 
 from .test_redpitaya import TestRedpitaya
@@ -43,6 +44,15 @@ def missing_capability(module, regkey, capabilities):
         # only IQ0/IQ1 of the CORDIC profiles with the capability have it
         return "iq_cordic_gain (in this IQ module)"
     return None
+
+
+@pytest.mark.parametrize(
+    "register_value, volts",
+    [(0x0000, 0.0), (0x0001, 2**-13), (0x3FFF, -(2**-13)), (0x1FFF, 1 - 2**-13), (0x2000, -1.0)],
+)
+def test_pfd_integral_is_scaled_in_volts(register_value, volts):
+    # the 14-bit PFD counter is the DSP signal of the module: 2**13 counts = 1 V
+    assert Iq.pfd_integral.to_python(None, register_value) == volts
 
 
 class TestRegisters(TestRedpitaya):
@@ -150,8 +160,6 @@ class TestRegisters(TestRedpitaya):
                     "cordic_abi_version",
                     "ch1_firstpoint",
                     "ch2_firstpoint",
-                    "voltage_out1",
-                    "voltage_out2",
                     "voltage_in1",
                     "voltage_in2",
                     "firstpoint",
