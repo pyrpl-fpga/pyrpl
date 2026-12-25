@@ -308,7 +308,7 @@ class Scope(HardwareModule, AcquisitionModule):
             "asg0": 8,
             "asg1": 9,
             "dsp": 10,
-        },  # dsp trig module trigger
+        },  # channel of the scope in the trigger module
         sort_by_values=True,
     )
 
@@ -321,7 +321,9 @@ class Scope(HardwareModule, AcquisitionModule):
         options=_trigger_sources.keys(),
         doc="Trigger source for the scope. Use "
         "'immediately' if no "
-        "synchronisation is required. "
+        "synchronisation is required. With 'dsp', "
+        "the trigger module controls the scope "
+        "(rp.trig.scope). "
         "Trigger_source will be ignored in "
         "rolling_mode.",
         call_setup=True,

@@ -77,7 +77,7 @@ Comment with the link to the docs, and close them when the merge (version 1.0) i
 | 461 | NCO output | IQ VCO (`vco_input`, `vco_range`, `vco_on`, `cordic_vco` profile), from the `vco` branch the reporter was given |
 | 587 | IN1/IN2 ratio as PID input | `arithmetic` profile: ratio, product and polynomial of two signals. The sum and the difference already work with the PID differential mode |
 | 459 | Simple mixer (square wave times a PID output) | `arithmetic` profile: product of the ASG and PID outputs, with `output_direct` |
-| 501 | Level trigger to start a PID | Partly: `pause_source="external"` and `pause_pin` run or hold a PID from an expansion pin (`default` profile). The level detection itself needs an external comparator |
+| 501 | Level trigger to start a PID | Done with the next FPGA images: `rp.trig.pid0.source = "trig_level"` runs the PID while the input of the trigger module is above its threshold, and `"P0"` to `"N7"` while an expansion pin is high |
 | 389 | SCPI server | Read-only SCPI server and `SignalPlotter` (`user_guide/scpi_server`) |
 | 331 | Longer scope acquisitions | `SignalPlotter` records DSP signals for any duration through the SCPI server, with a gap of about 1 ms every 0.25 s. Gap-free streaming stays in #17 |
 | 571 | Which branch has the IIR? | After the merge, `main` has the IIR (`default` and `iir32` profiles). The `modif_fpga_pfd` branch the reporter uses has none. Answer with `user_guide/fpga_profiles` |

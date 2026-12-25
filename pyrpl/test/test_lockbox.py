@@ -134,8 +134,8 @@ def setup_fake_system_once(hardware_session):
         differential_mode_enabled=False,
     )
     capabilities = r.fpga_profile.capabilities
-    if "pid_external_pause" in capabilities:
-        pid.pause_source = "off"
+    if "trigger_channels" in capabilities:
+        pid.trigger_channel.source = "always"
     if "pid_derivative" in capabilities:
         pid.d = 0
     # a saturated integrator would give a constant +/-1 calibration trace
@@ -686,7 +686,6 @@ class TestFabryPerotLogic:
         iq = pdh.iq
         iq.modulation_at_2f = "on"
         iq.demodulation_at_2f = "on"
-        iq.trigger_source = "external"
         has_vco = "vco_on" in iq._setup_attributes  # profiles with an IQ VCO
         if has_vco:
             iq.vco_on = True
@@ -694,7 +693,6 @@ class TestFabryPerotLogic:
             pdh.setup(mod_amp=0.0, mod_output="out2")
             assert iq.modulation_at_2f == "off"
             assert iq.demodulation_at_2f == "off"
-            assert iq.trigger_source == "immediately"
             if has_vco:
                 assert iq.vco_on is False
             assert iq.output_direct == "off"  # no modulation: out2 is left free

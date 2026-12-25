@@ -33,7 +33,7 @@ from . import hardware_modules as rp
 from . import redpitaya_client
 from .errors import ExpectedPyrplError
 from .fpga_profiles import get_fpga_profile
-from .hardware_modules.dsp import DSP_INPUTS
+from .hardware_modules.dsp import DSP_INPUTS, trigger_channels
 from .memory import MemoryTree
 from .pyrpl_utils import (
     get_unique_name_list_from_class_list,
@@ -1008,13 +1008,6 @@ class RedPitaya:
                 insertion_index = attributes.index("i") + 1
                 attributes[insertion_index:insertion_index] = derivative_attributes
                 setattr(module, attribute_list_name, attributes)
-        if cls.__name__ == "Pid" and "pid_external_pause" in self.fpga_profile.capabilities:
-            pause_attributes = ["pause_source", "pause_pin"]
-            for attribute_list_name in ("_setup_attributes", "_gui_attributes"):
-                attributes = list(getattr(module, attribute_list_name))
-                insertion_index = attributes.index("paused") + 1
-                attributes[insertion_index:insertion_index] = pause_attributes
-                setattr(module, attribute_list_name, attributes)
         if cls.__name__ == "Iq" and "iq_vco" in self.fpga_profile.capabilities:
             # Configure routing and scale before enabling the feedback path.
             vco_attributes = ["vco_input", "vco_range", "vco_on"]
@@ -1089,6 +1082,10 @@ class RedPitaya:
             observed["arithmetic_abi"] = self.arithmetic.abi_version
         if hasattr(self, "iq0") and "iq_vco_abi" in expected:
             observed["iq_vco_abi"] = self.iq0.vco_abi_version
+        channels = trigger_channels(self.fpga_profile)
+        if channels:
+            expected = {**expected, "trigger_channels": sum(1 << n for n in channels.values())}
+            observed["trigger_channels"] = self.trig._read(0x170)
         mismatches = {
             key: (expected[key], observed[key])
             for key in expected

@@ -40,7 +40,7 @@ from ..attributes import (
 )
 from ..modules import HardwareModule, SignalModule
 from ..widgets.module_widgets import AsgWidget
-from .dsp import all_output_directs, dsp_addr_base
+from .dsp import all_output_directs, dsp_addr_base, trigger_channels
 
 
 class WaveformAttribute(SelectProperty):
@@ -182,6 +182,10 @@ def make_asg(channel=0):
             super().__init__(parent, name=name)
             self._counter_wrap = self._default_counter_wrap
             self._writtendata = np.zeros(self.data_length)
+            sources = dict(self._trigger_sources)
+            if name in trigger_channels(self._rp.fpga_profile):
+                sources["dsp"] = 6 << self._BIT_OFFSET
+            type(self).trigger_source.change_options(self, sources)
 
         @property
         def output_directs(self):
@@ -244,7 +248,10 @@ def make_asg(channel=0):
             bitmask=0x0007 << _BIT_OFFSET,
             default="off",
             options=_trigger_sources,
-            doc="trigger source for triggered output",
+            doc="trigger source for triggered output. With 'dsp', the trigger module "
+            "controls the ASG: a continuous waveform runs while the channel of the ASG is "
+            "active, then ends its period; otherwise, a burst starts each time the channel "
+            "becomes active.",
             call_setup=True,
         )
 
@@ -400,6 +407,8 @@ def make_asg(channel=0):
             self._counter_wrap = self._default_counter_wrap
             self._sm_wrappointer = True
             self.waveform = self.waveform
+            if self.trigger_channel is not None:
+                self.trigger_channel.arm()  # wait for the next trigger, as the other sources
             self.sm_reset = False
             self.on = True
 

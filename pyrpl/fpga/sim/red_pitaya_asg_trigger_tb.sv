@@ -4,7 +4,9 @@
 // - advanced trigger: each channel follows its own settings, and its output
 //   lasts for the programmed duration;
 // - bursts: number and length of the bursts of a trigger, with and without
-//   delay between them.
+//   delay between them;
+// - trigger module: a continuous waveform runs while the channel is active, a
+//   burst starts each time the channel becomes active.
 module red_pitaya_asg_trigger_tb;
 
 localparam integer HOLD_A = 1000;
@@ -13,6 +15,7 @@ localparam integer HOLD_B = 300;
 reg clk = 1'b0;
 reg rstn = 1'b0;
 reg pin = 1'b0;
+reg [1:0] channel_active = 2'b00;
 reg [31:0] addr = 0;
 reg [31:0] wdata = 0;
 reg wen = 1'b0;
@@ -25,7 +28,7 @@ always #4 clk = ~clk;
 
 red_pitaya_asg dut (
    .dac_a_o(dac_a), .dac_b_o(dac_b), .dac_clk_i(clk), .dac_rstn_i(rstn),
-   .trig_a_i(pin), .trig_b_i(pin), .trig_out_o(trig_out),
+   .trig_a_i(pin), .trig_b_i(pin), .trig_dsp_i(channel_active), .trig_out_o(trig_out),
    .trig_scope_i(1'b0), .asg1phase_o(phase),
    .sys_addr(addr), .sys_wdata(wdata), .sys_sel(4'hf), .sys_wen(wen),
    .sys_ren(1'b0), .sys_rdata(rdata), .sys_err(err), .sys_ack(ack)
@@ -39,6 +42,7 @@ localparam [31:0] AT_INV  = 32'h400;
 localparam [31:0] AT_AUTO = 32'h800;
 localparam [31:0] EXT_RAW = 32'h004;
 localparam [31:0] SOFTWARE = 32'h001;
+localparam [31:0] TRIGGER_MODULE = 32'h006;
 
 integer errors = 0;
 integer hold_a, hold_b;    // clocks during which the trigger of the channel is high
@@ -111,6 +115,39 @@ task software_bursts;
    end
 endtask
 
+// settings of channel A for the trigger module, period of 64 clocks. Channel B
+// has the same settings, but its channel of the trigger module stays inactive.
+task use_trigger_module(input active_before);
+   integer channel;
+   begin
+      channel_active = {1'b0, active_before};
+      write(32'h0, (RESET | AT_RST) | ((RESET | AT_RST) << 16));
+      for (channel = 0; channel < 2; channel = channel + 1) begin
+         write(32'h10 + 32'h20*channel, 32'h01000000);
+         write(32'h18 + 32'h20*channel, cycles);
+         write(32'h1c + 32'h20*channel, repetitions);
+         write(32'h20 + 32'h20*channel, 0);
+      end
+      write(32'h0, (WRAP | AT_RST | TRIGGER_MODULE) | ((WRAP | AT_RST | TRIGGER_MODULE) << 16));
+   end
+endtask
+
+// channel A active for some clocks, then counts until the given number of clocks
+task activate(input integer active_clocks, input integer clocks);
+   begin
+      starts_a = 0; run_a = 0; run_b = 0; last_a = dut.ch[0].dac_do;
+      channel_active[0] = 1'b1;
+      for (i = 0; i < clocks; i = i + 1) begin
+         if (i == active_clocks) channel_active[0] = 1'b0;
+         @(negedge clk);
+         starts_a = starts_a + (dut.ch[0].dac_do && !last_a);
+         last_a = dut.ch[0].dac_do;
+         run_a = run_a + dut.ch[0].dac_do;
+         run_b = run_b + dut.ch[1].dac_do;
+      end
+   end
+endtask
+
 // one short pulse on the pin, then counts for the given number of clocks
 task pulse_and_count(input integer clocks);
    begin
@@ -173,6 +210,45 @@ initial begin
             check(!dut.ch[0].dac_do && !dut.ch[1].dac_do, "the bursts end");
             check(starts_a == repetitions + 1 && starts_b == repetitions + 2, "number of bursts");
          end
+
+   // continuous waveform: runs while the channel is active, then ends its period,
+   // whatever the number of bursts
+   for (repetitions = 0; repetitions <= 3; repetitions = repetitions + 3) begin
+      cycles = 0;
+      use_trigger_module(1'b0);
+      for (period = 1; period <= 641; period = period + 32) begin
+         activate(period, 1000);
+         check(starts_a == 1 && !dut.ch[0].dac_do, "continuous: one start, then stops");
+         check(run_a >= period && run_a <= period + 67 && run_a % 64 <= 1,
+               "continuous: ends the period in progress");
+         check(run_b == 0, "continuous: ASG1 has its own channel");
+         check(dut.ch[0].dac_pnt == 0, "continuous: stops at the start of the waveform");
+      end
+      use_trigger_module(1'b1);
+      repeat (500) @(negedge clk);
+      check(dut.ch[0].dac_do, "continuous: starts if the channel is already active");
+      channel_active = 2'b00;
+      repeat (100) @(negedge clk);
+      check(!dut.ch[0].dac_do, "continuous: stops with the channel");
+   end
+
+   // bursts: one series each time the channel becomes active
+   for (cycles = 1; cycles <= 2; cycles = cycles + 1)
+      for (repetitions = 0; repetitions <= 2; repetitions = repetitions + 1) begin
+         use_trigger_module(1'b0);
+         activate(1, 1000);
+         check(starts_a == repetitions + 1 && !dut.ch[0].dac_do, "burst: short activation");
+         check(run_a >= 64*cycles*(repetitions + 1) && run_a <= (64*cycles + 2)*(repetitions + 1),
+               "burst: number of periods");
+         activate(1000, 1000);
+         check(starts_a == repetitions + 1 && !dut.ch[0].dac_do, "burst: only one while active");
+         check(run_b == 0, "burst: ASG1 has its own channel");
+         use_trigger_module(1'b1);
+         repeat (500) @(negedge clk);
+         check(!dut.ch[0].dac_do, "burst: waits if the channel is already active");
+         channel_active = 2'b00;
+         repeat (10) @(negedge clk);
+      end
 
    if (errors == 0) $display("ASG_TRIGGER_TEST_PASS");
    else $display("ASG_TRIGGER_TEST_FAIL: %0d errors", errors);

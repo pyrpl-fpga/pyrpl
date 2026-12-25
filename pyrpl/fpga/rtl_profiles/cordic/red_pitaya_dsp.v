@@ -73,17 +73,19 @@ module red_pitaya_dsp #(
    input      [ 14-1: 0] asg1_i,
    input      [ 14-1: 0] asg2_i,
    input      [ 14-1: 0] asg1phase_i,
-   input      [ 16-1: 0] iq_trigger_i,
-   input      [ 16-1: 0] pid_enable_i,
+
+   // triggers: sources, and state of the channels of the ASGs and of the scope
+   input      [ 16-1: 0] expansion_i,   // synchronized expansion pins {N7..N0, P7..P0}
+   input      [  2-1: 0] trig_asg_i,
+   input                 trig_scope_i,
+   output     [  2-1: 0] asg_active_o,
+   output                scope_active_o,
 
    // pwm outputs
    output     [ 14-1: 0] pwm0,
    output     [ 14-1: 0] pwm1,
    output     [ 14-1: 0] pwm2,
    output     [ 14-1: 0] pwm3,
-
-   // trigger outputs for the scope
-   output                trig_o,   // output from trigger dsp module
 
    // system bus
    input      [ 32-1: 0] sys_addr        ,  //!< bus address
@@ -153,6 +155,12 @@ reg [2-1:0] output_select [MODULES+EXTRAMODULES-1:0];
 
 // syncronization register to trigger simultaneous action of different dsp modules
 reg [MODULES-1:0] sync;
+
+// state of the trigger channels: a module waits, or holds its state, while its
+// bit is low. The bits have the numbers of the modules, then ASG1, ASG2, scope.
+wire [16-1:0] active;
+assign asg_active_o   = active[MODULES+1:MODULES];
+assign scope_active_o = active[MODULES+2];
 
 // IQ quadratures remain available locally.  IQ0 and IQ1 feed their own
 // integrated CORDIC; IQ2 retains its second routed output for the spectrum
@@ -413,7 +421,7 @@ generate for (j = 0; j < 3; j = j+1) begin
      .clk_i        (  clk_i          ),  // clock
      .rstn_i       (  rstn_i         ),  // reset - active low
      .sync_i       (  sync[j]        ),  // syncronization of different dsp modules
-     .external_enable_i ( pid_enable_i ), // active-high external PID enable inputs
+     .run_i        (  active[j]      ),  // the PID runs, or holds its state and output
      .dat_i        (  input_signal [j] ),  // input data
      .dat_o        (  output_direct[j]),  // output data
 	 .diff_dat_i   (  diff_input_signal[j] ),  // input data for differential mode
@@ -431,7 +439,6 @@ generate for (j = 0; j < 3; j = j+1) begin
 end
 endgenerate
 
-wire trig_signal;
 //TRIG
 generate for (j = 3; j < 4; j = j+1) begin
    red_pitaya_trigger_block i_trigger (
@@ -442,7 +449,12 @@ generate for (j = 3; j < 4; j = j+1) begin
      .dat_o        (  output_direct[j]),  // output data
      .signal_o     (  output_signal[j]),  // output signal
      .phase1_i     (  asg1phase_i ),  // phase input
-     .trig_o       (  trig_signal ),
+     .expansion_i  (  expansion_i ),
+     .trig_asg_i   (  trig_asg_i  ),
+     .trig_scope_i (  trig_scope_i ),
+     // an IQ without trigger restarts with the synchronization register
+     .always_i     (  {8'hFF, sync[IQ2:IQ0], 5'h1F} ),
+     .active_o     (  active      ),
 
 	 //communincation with PS
 	 .addr ( sys_addr[16-1:0] ),
@@ -454,7 +466,6 @@ generate for (j = 3; j < 4; j = j+1) begin
    );
 end
 endgenerate
-assign trig_o = trig_signal;
 
 // Standalone vectoring CORDIC.  This remains independently routable (normally
 // from in1/in2) in addition to the CORDICs integrated into IQ0 and IQ1.
@@ -484,8 +495,7 @@ generate for (j = 5; j < 7; j = j+1) begin
 	     // data
 	     .clk_i        (  clk_i          ),  // clock
 	     .rstn_i       (  rstn_i         ),  // reset - active low
-         .sync_i       (  sync[j]        ),  // syncronization of different dsp modules
-         .external_trigger_i ( iq_trigger_i ),
+         .on_i         (  active[j]      ),  // the oscillator runs, or waits at its start phase
 	     .vco_i        ( (vco_select[j] == NONE) ? 14'sd0 :
                          output_signal[vco_select[j]] ),
 	     .dat_i        (  input_signal [j] ),  // input data
@@ -518,8 +528,7 @@ generate for (j = 7; j < 8; j = j+1) begin
          // data
          .clk_i        (  clk_i          ),  // clock
          .rstn_i       (  rstn_i         ),  // reset - active low
-         .sync_i       (  sync[j]        ),  // syncronization of different dsp modules
-         .external_trigger_i ( iq_trigger_i ),
+         .on_i         (  active[j]      ),  // the oscillator runs, or waits at its start phase
          .vco_i        ( (vco_select[j] == NONE) ? 14'sd0 :
                            output_signal[vco_select[j]] ),
          .dat_i        (  input_signal [j] ),  // input data

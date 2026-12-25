@@ -8,7 +8,7 @@
 | `fpga/rtl/`       | Verilog (SystemVerilog) "Register-Transfer Level"
 | `fpga/rtl_legacy/` | frozen source overrides used only by the legacy profile
 | `fpga/rtl_profiles/` | minimal source overrides for specialized profiles
-| `fpga/profiles/`  | synthesis settings and runtime-manifest templates
+| `fpga/profiles/`  | synthesis settings, runtime-manifest templates and build reports
 | `fpga/bitstreams/`| published, tested images grouped by runtime profile
 | `fpga/sdc/`       | "Synopsys Design Constraints" contains Xilinx design constraints
 | `fpga/sim/`       | simulation scripts
@@ -64,6 +64,13 @@ Calling `make_bin.bat` without an argument builds `default`. Results are kept
 in `build\<profile>`. A build never overwrites the tested files under
 `bitstreams`.
 
+Every complete build also writes its timing margins and its use of the FPGA
+resources to `profiles\<profile>\build_report.txt`. Commit this file with the
+change that was built, so that its history shows how the margins evolve. It
+describes the last build, which is not necessarily the published image: they are
+the same if the SHA-256 is also the one in `bitstreams\<profile>\manifest.json`.
+A build that misses its timing constraints still produces an image, for tests.
+
 On Windows, `make_bin.bat` temporarily maps the repository root to an unused
 drive letter between `R:` and `Z:`, then builds from the short but non-root path
 `<drive>:\pyrpl\fpga`. This avoids Vivado 2024.2 path failures in both its
@@ -96,10 +103,12 @@ its three PIDs has the original four-stage input prefilter and one derivative
 multiplier. Its `derivative_filter_ratio` setting is constrained to 3 through
 10, corresponding to a roll-off angular frequency between `3 / tau_d` and
 `10 / tau_d`. The FPGA uses the nearest available shift-filter cutoff and
-Python models that discrete filter exactly. A register before each PID input
-filter breaks the otherwise long four-stage bypass path and adds one 8 ns cycle
-to the PID latency; the profile manifest includes this delay in the Python
-transfer-function model.
+Python models that discrete filter exactly.
+
+In `pid_derivative` and `no_iir`, a register before each PID input filter breaks
+the otherwise long four-stage bypass path and adds one 8 ns cycle to the PID
+latency (5 cycles instead of 4). The profile manifest includes this delay in the
+Python transfer-function model.
 
 The `arithmetic` profile uses slot 4 for a two-input module and enables the
 band-limited derivative on all three PIDs without restoring their input
@@ -160,8 +169,8 @@ They replaced 9-stage pipelined CORDICs fed by the 14-bit quadratures: the
 `cordic_vco` build went from 14190 to 14127 LUTs and from 10717 to 10447
 registers.
 
-All three IQ modulators in `cordic` and `cordic_vco` register their second
-multiplier products before the final addition. This adds one 8 ns cycle to the
+All three IQ modulators in `cordic` and `cordic_vco` register the sum of their
+second multiplier products before limiting it. This adds one 8 ns cycle to the
 remodulated/direct IQ output; the profile timing metadata includes that cycle.
 The demodulated quadrature and integrated-CORDIC paths are unchanged.
 The same profiles set the Network Analyzer correction delay to four cycles so
@@ -177,25 +186,46 @@ directly as the VCO input, making phase-feedback loops possible without CPU
 intervention. The VCO register-map signature is `0x56434F01` (`VCO`, revision
 1).
 
-All profiles expose the same IQ oscillator trigger controls. The default
-`trigger_source="immediately"` retains software synchronization. With
-`trigger_source="external"`, `trigger_pin` selects `P0` through `P7` or `N0`
-through `N7`; a rising edge starts the oscillator, which then runs until it is
-rearmed. Re-select either trigger setting or call `iq.arm_trigger()` to rearm
-one IQ. The selected expansion pin must be configured as an input through the
-Housekeeping module (the FPGA reset default). Expansion inputs pass through a
-shared two-flop synchronizer before reaching the three IQ modules.
+The triggers of all the modules are routed by the trigger module
+(`red_pitaya_trigger_router.v`, instantiated in `red_pitaya_trigger_block.v`).
+Each PID, IQ and ASG and the scope has a channel, which selects a source and a
+mode and gives the module one signal, active or not:
 
-The `default` profile also exposes external sample-and-hold control for each PID.
-Set `pause_source="external"` and choose `pause_pin` from `P0` through `P7`
-or `N0` through `N7`. The PID runs while the synchronized pin is high. While
-it is low, the PID controller datapath, integrator, derivative state, and
-complete output are held without being reset; operation resumes from that
-state when the pin returns high. Profile-specific PID input prefilters keep
-tracking the input while the controller is held. `pause_source="off"`
-preserves the normal behavior, including
-the independent `paused` and `pause_gains` software controls. Configure the
-selected expansion pin as an HK input for normal external use.
+- an IQ oscillator runs while its channel is active, and otherwise waits at its
+  start phase;
+- a PID runs while its channel is active, and otherwise holds its integrator,
+  derivative state and complete output. The PID input filters keep tracking the
+  input;
+- an ASG with the trigger source 6 outputs a continuous waveform while its
+  channel is active, then ends the period in progress. With a finite number of
+  cycles, a burst starts each time the channel becomes active;
+- the scope with the trigger source 10 is triggered each time its channel
+  becomes active.
+
+| Address in the trigger module | Register |
+|---|---|
+| `0x170` | read: channels of the image; write: re-arm the channels whose bit is set, in the same clock cycle |
+| `0x174` | channels that are active (read only) |
+| `0x180 + 4*n` | channel `n`: source (bits 4 to 0), inverted (bit 8), mode (bits 10 to 9) |
+
+The channels have the numbers of the DSP modules (PIDs 0 to 2, IQs 5 to 7),
+then 8 and 9 for the ASGs and 10 for the scope. The sources are 0 (never
+active), 1 (always active; for an IQ, this is the synchronization register), 2
+(event of the trigger module), 3 (input of the trigger module above its
+threshold), 4 and 5 (events of the ASGs), 6 (trigger of the scope), 16 to 23
+(`P0` to `P7`) and 24 to 31 (`N0` to `N7`). The modes are 0 (active while the
+source is high), 1 (active from the first rising edge until the channel is
+re-armed) and 2 (changes at each rising edge); an inverted source gives the low
+level and the falling edges. Writing the settings of a channel re-arms it, and
+a source that is already high must first go low. After a reset, the PIDs and
+the IQs are always active, and the ASGs and the scope follow the event of the
+trigger module.
+
+A channel follows a level after 2 clock cycles and an edge after 3. The
+expansion pins first pass through a shared two-flop synchronizer. A pin that is
+used as a trigger must be configured as an input through the Housekeeping
+module (the FPGA reset default). The `iir32` profile has no channel 2 (no
+PID2). The published image of the `legacy` profile has no channels.
 
 The CORDIC exposes the read-only ABI signature `0x434F5202`: the upper three
 bytes spell `COR` and the low byte is register-map revision 2. The IQ
@@ -228,15 +258,19 @@ run_arithmetic_tb.bat
 It checks polynomial, product, ratio, and protected divide-by-zero behavior.
 Success is reported as `ARITHMETIC_TEST_PASS`.
 
-The IQ trigger state machine has its own standalone RTL test:
+The trigger channels are tested with the ASGs and the scope connected as in
+`red_pitaya_top.v`:
 
 ```bat
 cd pyrpl\fpga
-run_iq_trigger_tb.bat
+run_trigger_tb.bat
 ```
 
-It checks immediate mode, first and repeated rising-edge starts, per-IQ
-rearming, falling-edge behavior, and global IQ synchronization rearming.
+It checks every source with every channel, the IQ synchronization, the
+simultaneous start of all the channels, random settings and pins against a
+model of the modes, and the scope: one trigger per activation, and the phase of
+the ASG stored at the trigger that starts the acquisition. Success is reported
+as `TRIGGER_TEST_PASS`.
 
 The advanced trigger and the bursts of the ASGs are tested on the complete ASG
 module:
@@ -248,10 +282,45 @@ run_asg_trigger_tb.bat
 
 It checks that each ASG follows its own trigger settings and runs for the
 programmed duration, the rearming, the inverted trigger, the raw pin when the
-advanced trigger is disabled, and the number of bursts with and without delay
-between them. Success is reported as
-`ASG_TRIGGER_TEST_PASS`. The images built with this wiring have the capability
+advanced trigger is disabled, the number of bursts with and without delay
+between them, and the waveforms and bursts that are controlled by the trigger
+module. Success is reported as `ASG_TRIGGER_TEST_PASS`. The images built with this wiring have the capability
 `asg_advanced_trigger`; `Asg.enable_advanced_trigger()` refuses the others.
+
+The IIR filter is tested with the parameters of the `default` and `iir32`
+profiles:
+
+```bat
+cd pyrpl\fpga
+run_iir_tb.bat
+```
+
+It compares the output bit by bit with a reference that rounds the products to
+the nearest value, like `IIR.simulate_filter_int()`, and checks that a low-pass
+filter adds no offset. Success is reported as `IIR_TEST_PASS`.
+
+The register bus, through which Python reads and writes all the settings
+(`axi_slave.v`), is tested with:
+
+```bat
+cd pyrpl\fpga
+run_bus_tb.bat
+```
+
+It checks that random reads and writes, also simultaneous ones, reach the right
+address once with the right data, for modules that answer after different delays
+or never. Success is reported as `BUS_TEST_PASS`.
+
+The behaviour near the ends of the signal range (+-1 V) is tested with:
+
+```bat
+cd pyrpl\fpga
+run_saturation_tb.bat
+```
+
+It checks that the high-pass filters limit their output instead of wrapping it
+to the opposite sign, and that the hysteresis of the scope and of the trigger
+module works with any threshold. Success is reported as `SATURATION_TEST_PASS`.
 
 To load an unpublished build for hardware testing while retaining the correct
 Python contract, select its profile and override only the binary path:
@@ -264,6 +333,10 @@ p = Pyrpl(
     reloadfpga=True,
 )
 ```
+
+PyRPL then uses the manifest of the published image. If the manifest template
+has changed since that image was published (for example the PID delay of
+`no_iir`), stage the build with `publish_fpga_profile.py --force` instead.
 
 The equivalent direct Vivado commands are:
 
@@ -279,11 +352,12 @@ vivado -nolog -nojournal -mode batch -source red_pitaya_vivado.tcl -tclargs cord
 ```
 
 After building a new profile, stage it for runtime hardware tests. This copies
-the binary and shared device-tree overlay, and generates their SHA-256 hashes:
+the binary and shared device-tree overlay, and generates their SHA-256 hashes.
+A build that does not meet its timing constraints is refused; this is always
+the case of the frozen `legacy` profile:
 
 ```text
 python publish_fpga_profile.py default
-python publish_fpga_profile.py legacy
 python publish_fpga_profile.py no_iir
 python publish_fpga_profile.py iir32
 python publish_fpga_profile.py pid_derivative

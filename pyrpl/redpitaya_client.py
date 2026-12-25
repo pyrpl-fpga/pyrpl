@@ -31,7 +31,7 @@ except ImportError:
         print(f"Called sine(frequency={frequency:f}, duration={duration:f})")
 
 
-from .hardware_modules.dsp import DSP_INPUTS, dsp_addr_base
+from .hardware_modules.dsp import DSP_INPUTS, dsp_addr_base, trigger_channels
 from .pyrpl_utils import time
 
 # global conter to assign a number to each client
@@ -320,6 +320,18 @@ class DummyClient:  # pragma: no cover
                 if self.fpga_profile is not None:
                     return self.fpga_profile.hardware.get("arithmetic_abi", 0)
                 return 0
+            elif module == "trig":
+                channels = trigger_channels(self.fpga_profile)
+                if offset == 0x170:  # channels of the image
+                    return sum(1 << number for number in channels.values())
+                if offset == 0x174:  # active channels: only the source "always" is simulated
+                    return sum(
+                        1 << number
+                        for number in channels.values()
+                        if self.read_fpgamemory(addr + 0xC + 4 * number) & 0x1F == 1
+                    )
+                if 0x1A0 <= offset <= 0x1A8:  # ASGs and scope: reset value
+                    return self.fpgamemory.get(str(addr), 2)
             for filter_module in ["iq", "pid", "iir"]:
                 if module.startswith(filter_module):
                     filter_map = {

@@ -769,7 +769,6 @@ class SpectrumAnalyzer(AcquisitionModule):
             self._reserve_iq()
             self.iq.setup(
                 input=self.input,
-                trigger_source="immediately",
                 bandwidth=self._iq_bandwidth(),
                 gain=0,
                 phase=0,

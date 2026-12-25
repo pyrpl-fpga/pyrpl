@@ -1,0 +1,31 @@
+Last build of the FPGA profile "arithmetic"
+
+Date      2026-12-25 20:59, Vivado 2024.2
+SHA-256   8dc83ae6339172d4b2c155fbe64e0b17a3395d60b0262563501e14a66fbbbb9a
+Timing    all constraints are met
+
+Timing margin                    worst (ns)  violations (ns)  failing endpoints
+Setup                                 0.098            0.000          0 / 30394
+Hold                                  0.040            0.000          0 / 30394
+Pulse width                           1.000            0.000          0 / 11290
+
+Worst margin by clock                   MHz       setup (ns)          hold (ns)
+pll_adc_clk                             125            0.261              0.040
+pll_dac_clk_1x                          125            0.571              0.268
+pll_pwm_clk                             250            0.201              0.166
+clk_fpga_3                              200            0.098              0.058
+pll_adc_clk > pll_dac_clk_1x                           2.529              0.476
+pll_adc_clk > pll_pwm_clk                              0.721              0.134
+
+Worst paths
+Setup  from i_ps/system_i/system_i/processing_system7/inst/PS7_i/MAXIGP1ACLK
+       to   i_ps/system_i/system_i/xadc/inst/INTR_CTRLR_GEN_I.ip2bus_wrack_reg/D
+Hold   from i_dsp/genblk2[2].i_pid/derivative.filter_accumulator_reg[23]/C
+       to   i_dsp/genblk2[2].i_pid/derivative.filter_accumulator_reg[28]/D
+
+Resources                              used        available           used (%)
+Slices                                 4264             4400               96.9
+LUTs                                  14786            17600               84.0
+Registers                             11060            35200               31.4
+Block RAMs                               34               60               56.7
+DSPs                                     39               80               48.8

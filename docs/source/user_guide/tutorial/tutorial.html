@@ -8708,7 +8708,7 @@ python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </sp
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
 <p>In the <code>pid_derivative</code> and <code>arithmetic</code> FPGA profiles, the pid module also has a derivative gain <code>d</code>. <code>d</code> is the unity-gain frequency of the derivative, in Hz. The derivative is band-limited by a low-pass filter, whose cutoff frequency is <code>derivative_filter_ratio</code> times <code>d</code>.</p>
-<p>In the <code>default</code> profile, a pid module can be frozen by a digital input of the extension connector: with <code>pause_source = 'external'</code>, the pid runs while the input selected by <code>pause_pin</code> (<code>P0</code> to <code>P7</code>, <code>N0</code> to <code>N7</code>) is high, and holds its state and output while it is low. This makes a sample-and-hold, for example to keep a lock while a laser is pulsed.</p>
+<p>An input of the extension connector can freeze a pid module: with <code>r.trig.pid0.source = 'P0'</code>, <code>pid0</code> runs while P0 is high, and holds its state and output while it is low (<code>P0</code> to <code>P7</code> and <code>N0</code> to <code>N7</code> can be used, in every profile except <code>legacy</code>). This makes a sample-and-hold, for example to keep a lock while a laser is pulsed.</p>
 </div>
 </div>
 </div>

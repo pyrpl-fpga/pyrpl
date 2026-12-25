@@ -30,17 +30,16 @@ def setup_na(hardware_session):
             iq._delay = iq_delay
     na.auto_bandwidth = False
     na.auto_amplitude = False
-    # Hardware tests must not inherit an externally armed IQ oscillator from
-    # a saved GUI configuration.
+    # Hardware tests must not inherit modules that wait for a trigger from a
+    # saved GUI configuration.
+    for module in [*iqs, *pids]:
+        if module.trigger_channel is not None:
+            module.trigger_channel.source = "always"
     for iq in iqs:
-        iq.trigger_source = "immediately"
         if "iq_vco" in pyrpl.rp.fpga_profile.capabilities:
             iq.vco_on = False
             iq.vco_input = "off"
             iq.vco_range = 0
-    if "pid_external_pause" in pyrpl.rp.fpga_profile.capabilities:
-        for pid in pids:
-            pid.pause_source = "off"
     # set na loglevel to DEBUG
     loglevel = na._logger.getEffectiveLevel()
     na._logger.setLevel(10)
@@ -51,7 +50,6 @@ def setup_na(hardware_session):
     na._delay = original_na_delay
     for iq, delay in zip(iqs, original_iq_delays):
         iq._delay = delay
-        iq.trigger_source = "immediately"
         if "iq_vco" in pyrpl.rp.fpga_profile.capabilities:
             iq.vco_on = False
             iq.vco_input = "off"
@@ -69,9 +67,6 @@ def setup_na(hardware_session):
         pid.inputfilter = 0
         pid.pause_gains = "off"
         pid.paused = False
-        if "pid_external_pause" in pyrpl.rp.fpga_profile.capabilities:
-            pid.pause_source = "off"
-            pid.pause_pin = "P0"
         pid.differential_mode_enabled = False
 
 
@@ -633,7 +628,7 @@ class TestPidNaIq(TestPyrpl):
             # un-pause for later
             pid.paused = False
 
-    @pytest.mark.requires_fpga("pid_external_pause")
+    @pytest.mark.requires_fpga("trigger_channels")
     def test_pid_external_pause(self):
         """Hold the complete PID output low on P0 and resume it high."""
         rp = self.pyrpl.rp
@@ -672,10 +667,9 @@ class TestPidNaIq(TestPyrpl):
                 max_voltage=1,
                 pause_gains="off",
                 paused=False,
-                pause_source="external",
-                pause_pin="P0",
                 differential_mode_enabled=False,
             )
+            rp.trig.pid0.setup(source="P0", mode="while_high")
             pid.ival = 0
             sleep(0.01)
 
@@ -735,8 +729,7 @@ class TestPidNaIq(TestPyrpl):
         finally:
             scope.stop()
             scope.trigger_source = "immediately"
-            pid.pause_source = "off"
-            pid.pause_pin = "P0"
+            rp.trig.pid0.setup(source="always", mode="while_high")
             pid.p = 0
             pid.i = 0
             pid.d = 0
@@ -1000,6 +993,7 @@ class TestPidNaIq(TestPyrpl):
             f"Angles: {angles}"
         )
 
+    @pytest.mark.requires_fpga("trigger_channels")
     def test_iq_external_trigger(self):
         """Start an IQ and the scope from the same P0 expansion-pin edge."""
         rp = self.pyrpl.rp
@@ -1023,8 +1017,6 @@ class TestPidNaIq(TestPyrpl):
             iq.setup(
                 input="off",
                 frequency=frequency,
-                trigger_source="external",
-                trigger_pin="P0",
                 bandwidth=0,
                 gain=0,
                 amplitude=amplitude,
@@ -1032,6 +1024,7 @@ class TestPidNaIq(TestPyrpl):
                 output_direct="off",
                 output_signal="output_direct",
             )
+            rp.trig.iq0.setup(source="P0", mode="start_on_rise")
             scope.setup(
                 input1="iq0",
                 input2="off",
@@ -1079,11 +1072,24 @@ class TestPidNaIq(TestPyrpl):
             residual_rms = np.sqrt(np.mean((trace[active] - fitted) ** 2))
             assert measured_amplitude == pytest.approx(iq.amplitude, rel=0.05, abs=0.01)
             assert residual_rms < 0.02
+
+            # Armed while the pin is high, the IQ must wait until the pin goes
+            # low and then high again.
+            def iq_peak():
+                _, _, maximum, minimum = rp.sampler.stats("iq0", t=0.02)
+                return max(maximum, -minimum)
+
+            assert iq_peak() > 0.1
+            rp.trig.iq0.arm()
+            assert iq_peak() < 0.01
+            hk.expansion_P0 = False
+            assert iq_peak() < 0.01
+            hk.expansion_P0 = True
+            assert iq_peak() > 0.1
         finally:
             scope.stop()
             scope.trigger_source = "immediately"
             iq.amplitude = 0
-            iq.trigger_source = "immediately"
-            iq.trigger_pin = "P0"
+            rp.trig.iq0.setup(source="always", mode="while_high")
             hk.expansion_P0 = original_pin_output
             hk.expansion_P0_output = original_pin_direction

@@ -666,7 +666,8 @@ positive) or highpass (bandwidth negative). The way these filters were
 implemented demands that the filter bandwidths can only take values that
 scale as the powers of 2. The other profiles have no input filters, to
 make room for other modules: there, ``inputfilter`` stays an empty list,
-whatever value you set.
+whatever value you set. In ``no_iir`` and ``pid_derivative``, the filters add
+8 ns to the delay of the pid, even when they are off.
 
 .. code:: ipython3
 
@@ -710,12 +711,11 @@ frequency of the derivative, in Hz. The derivative is band-limited by a
 low-pass filter, whose cutoff frequency is ``derivative_filter_ratio``
 times ``d``.
 
-In the ``default`` profile, a pid module can be frozen by a digital
-input of the extension connector: with ``pause_source = 'external'``,
-the pid runs while the input selected by ``pause_pin`` (``P0`` to
-``P7``, ``N0`` to ``N7``) is high, and holds its state and output while
-it is low. This makes a sample-and-hold, for example to keep a lock
-while a laser is pulsed.
+An input of the extension connector can freeze a pid module: with
+``r.trig.pid0.source = 'P0'``, ``pid0`` runs while P0 is high, and holds its
+state and output while it is low (``P0`` to ``P7`` and ``N0`` to ``N7`` can be
+used, in every profile except ``legacy``). This makes a sample-and-hold, for
+example to keep a lock while a laser is pulsed.
 
 IQ module
 ~~~~~~~~~

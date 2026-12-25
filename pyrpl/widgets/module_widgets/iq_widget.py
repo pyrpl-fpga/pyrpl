@@ -91,10 +91,14 @@ External trigger
 ----------------
 
 The local oscillator can wait for a rising edge on an expansion pin before
-starting, so that the oscillators of several boards start together::
+starting, so that the oscillators of several boards start together. This is set
+in the row of the IQ module in the widget of the trigger module, here for
+``iq0``::
 
-  trigger_source='external'
-  trigger_pin='P0'
+  mode='start_on_rise'
+  source='P0'
+
+The widget of the IQ module then shows ``waiting for P0``, until the edge.
 
 
 Tuneable bandpass filter
@@ -115,6 +119,7 @@ demodulation and a remodulation stage. The correct settings are::
 from qtpy import QtWidgets
 
 from .base_module_widget import ModuleWidget
+from .trig_widget import TriggerLabel
 
 
 class IqWidget(ModuleWidget):
@@ -135,6 +140,9 @@ class IqWidget(ModuleWidget):
         self.button_synchronize_iqs = QtWidgets.QPushButton("Synchronize IQs")
         self.attribute_widgets["acbandwidth"].layout_v.insertWidget(3, self.button_synchronize_iqs)
         self.button_synchronize_iqs.clicked.connect(lambda: self.module.synchronize_iqs())
+        if self.module.trigger_channel is not None:
+            self.trigger_label = TriggerLabel(self.module.trigger_channel, self)
+            self.attribute_widgets["acbandwidth"].layout_v.insertWidget(4, self.trigger_label)
 
         self.attribute_layout.addWidget(self.attribute_widgets["frequency"])
         self.attribute_widgets["frequency"].layout_v.insertWidget(
@@ -148,13 +156,6 @@ class IqWidget(ModuleWidget):
             self.attribute_widgets["vco_input"].layout_v.insertWidget(
                 4, self.attribute_widgets["vco_range"]
             )
-        self.attribute_layout.addWidget(self.attribute_widgets["trigger_source"])
-        self.attribute_widgets["trigger_source"].layout_v.insertWidget(
-            3, self.attribute_widgets["trigger_pin"]
-        )
-        self.button_arm_trigger = QtWidgets.QPushButton("Arm external trigger")
-        self.attribute_widgets["trigger_source"].layout_v.insertWidget(4, self.button_arm_trigger)
-        self.button_arm_trigger.clicked.connect(self.module.arm_trigger)
         self.attribute_layout.addWidget(self.attribute_widgets["bandwidth"])
         self.attribute_widgets["bandwidth"].layout_v.insertWidget(
             3, self.attribute_widgets["demodulation_at_2f"]

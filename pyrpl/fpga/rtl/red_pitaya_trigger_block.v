@@ -35,7 +35,9 @@ module red_pitaya_trigger_block #(
    //parameters for input pre-filter
    parameter     FILTERSTAGES = 1,
    parameter     FILTERSHIFTBITS = 5,
-   parameter     FILTERMINBW = 1
+   parameter     FILTERMINBW = 1,
+   //modules with a trigger channel, see red_pitaya_trigger_router
+   parameter [16-1:0] CHANNELS = 16'h07E7
 )
 (
    // data
@@ -45,7 +47,13 @@ module red_pitaya_trigger_block #(
    input      [ 14-1: 0] phase1_i         ,  // input phase to feed through
    output     [ 14-1: 0] dat_o           ,  // output data
    output     [ 14-1: 0] signal_o        ,  // output data
-   output                trig_o          ,  // trigger signal
+
+   // triggers of the other modules
+   input      [ 16-1: 0] expansion_i     ,  // synchronized expansion pins {N7..N0, P7..P0}
+   input      [  2-1: 0] trig_asg_i      ,  // events of the ASGs
+   input                 trig_scope_i    ,  // event of the scope
+   input      [ 16-1: 0] always_i        ,  // state of the channels whose source is 'always'
+   output     [ 16-1: 0] active_o        ,  // state of the channels
 
    // communication with PS
    input      [ 16-1: 0] addr,
@@ -60,6 +68,7 @@ module red_pitaya_trigger_block #(
 //output states
 localparam TTL = 4'd0;
 localparam PHASE = 4'd1;
+localparam LEVEL = 4'd2;
 
 //settings
 reg [ 32-1: 0] set_filter;   // filter setting
@@ -71,6 +80,9 @@ reg rearm;
 reg auto_rearm;
 reg  [ 14-1: 0] phase_offset;
 reg phase_abs;
+
+wire above_threshold;
+wire [32-1:0] channel_settings;
 
 
 //  System bus connection
@@ -118,6 +130,10 @@ always @(posedge clk_i) begin
 	     16'h164 : begin ack <= wen|ren; rdata <= timestamp_trigger[32-1:0]; end
 	     16'h168 : begin ack <= wen|ren; rdata <= timestamp_trigger[64-1:32]; end
 
+	     16'h170 : begin ack <= wen|ren; rdata <= {16'd0,CHANNELS}; end
+	     16'h174 : begin ack <= wen|ren; rdata <= {16'd0,active_o}; end
+	     16'b0000_0001_10??_???? : begin ack <= wen|ren; rdata <= channel_settings; end // 0x180 to 0x1BC
+
 	     16'h220 : begin ack <= wen|ren; rdata <= FILTERSTAGES; end
 	     16'h224 : begin ack <= wen|ren; rdata <= FILTERSHIFTBITS; end
 	     16'h228 : begin ack <= wen|ren; rdata <= FILTERMINBW; end
@@ -156,19 +172,30 @@ reg  [ 14-1: 0] set_a_threshm ;
 reg adc_trig_ap;
 reg adc_trig_an;
 
+// threshold +- hysteresis, limited to the range of the signals
+wire signed [ 15-1: 0] set_a_threshp_sum = $signed(set_a_thresh) + $signed(set_a_hyst) ;
+wire signed [ 15-1: 0] set_a_threshm_sum = $signed(set_a_thresh) - $signed(set_a_hyst) ;
+wire signed [ 14-1: 0] set_a_threshp_sat ;
+wire signed [ 14-1: 0] set_a_threshm_sat ;
+red_pitaya_saturate #(.BITS_IN(15), .BITS_OUT(14), .SHIFT(0)) i_a_threshp_sat (
+   .input_i(set_a_threshp_sum), .output_o(set_a_threshp_sat), .overflow());
+red_pitaya_saturate #(.BITS_IN(15), .BITS_OUT(14), .SHIFT(0)) i_a_threshm_sat (
+   .input_i(set_a_threshm_sum), .output_o(set_a_threshm_sat), .overflow());
+
 always @(posedge clk_i) begin
-   set_a_threshp <= set_a_thresh + set_a_hyst ; // calculate positive
-   set_a_threshm <= set_a_thresh - set_a_hyst ; // and negative threshold
+   set_a_threshp <= set_a_threshp_sat ; // positive
+   set_a_threshm <= set_a_threshm_sat ; // and negative threshold
    if (rstn_i == 1'b0) begin
       adc_scht_ap  <=  2'h0 ;
       adc_scht_an  <=  2'h0 ;
       adc_trig_ap  <=  1'b0 ;
       adc_trig_an  <=  1'b0 ;
    end else begin
+      // <= and >= below: a signal at the end of its range must reach a limited threshold
       if ($signed(dat_i_filtered) >= $signed(set_a_thresh ))      adc_scht_ap[0] <= 1'b1 ;  // threshold reached
-      else if ($signed(dat_i_filtered) <  $signed(set_a_threshm)) adc_scht_ap[0] <= 1'b0 ;  // wait until it goes under hysteresis
+      else if ($signed(dat_i_filtered) <= $signed(set_a_threshm)) adc_scht_ap[0] <= 1'b0 ;  // wait until it goes under hysteresis
       if ($signed(dat_i_filtered) <= $signed(set_a_thresh ))      adc_scht_an[0] <= 1'b1 ;  // threshold reached
-      else if ($signed(dat_i_filtered) >  $signed(set_a_threshp)) adc_scht_an[0] <= 1'b0 ;  // wait until it goes over hysteresis
+      else if ($signed(dat_i_filtered) >= $signed(set_a_threshp)) adc_scht_an[0] <= 1'b0 ;  // wait until it goes over hysteresis
 
       adc_scht_ap[1] <= adc_scht_ap[0] ;
       adc_scht_an[1] <= adc_scht_an[0] ;
@@ -222,10 +249,36 @@ end else begin
        output_data <= {1'b0,{13{trigger_signal}}};
    else if (output_select==PHASE)
        output_data <= phase;
+   else if (output_select==LEVEL)
+       output_data <= {1'b0,{13{above_threshold}}};
 end
 
 assign dat_o = output_data;
 assign signal_o = output_data;
-assign trig_o = trigger_signal;
+
+//---------------------------------------------------------------------------------
+//  Triggers of the other modules
+
+// high from the threshold until the signal goes under the hysteresis
+assign above_threshold = adc_scht_ap[0];
+
+// the events of the ASGs come from long additions
+reg [2-1:0] trig_asg;
+always @(posedge clk_i)
+   trig_asg <= trig_asg_i;
+
+red_pitaya_trigger_router #(
+   .CHANNELS(CHANNELS)
+) router (
+   .clk_i      (clk_i),
+   .rstn_i     (rstn_i),
+   .sources_i  ({expansion_i, 9'd0, trig_scope_i, trig_asg, above_threshold, trigger_signal, 2'b00}),
+   .always_i   (always_i),
+   .active_o   (active_o),
+   .addr       (addr),
+   .wen        (wen),
+   .settings_o (channel_settings),
+   .wdata      (wdata)
+);
 
 endmodule

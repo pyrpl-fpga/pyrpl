@@ -30,21 +30,34 @@ per-boot marker written after a successful load. It reloads the packaged image
 when the marker is absent or names another profile. Startup then validates
 hardware constants against the selected manifest.
 
-External PID sample-and-hold
-============================
+Triggers of the modules
+=======================
 
-In the ``default`` profile, each PID can use a synchronized expansion pin as
-an active-high enable. For example::
+In every profile except ``legacy``, the trigger module ``rp.trig`` has a channel
+for each PID, IQ and ASG and for the scope, which starts and stops the module on
+an expansion pin, on the threshold of the trigger module, or on an ASG or the
+scope. For example, to use the pin P0 as an active-high enable of a PID::
 
-    rp.pid0.pause_source = "external"
-    rp.pid0.pause_pin = "P0"
+    rp.trig.pid0.source = "P0"
 
 The PID runs while P0 is high. While P0 is low, its controller state and
 complete output are held rather than reset; they resume when P0 returns high.
-Profile-specific input prefilters continue tracking the input while held.
-Set ``pause_source="off"`` to disable this external control. The existing
+Profile-specific input prefilters continue tracking the input while held. Set
+``rp.trig.pid0.source = "always"`` (the default) to disable this control. The
 ``paused`` and ``pause_gains`` properties remain available independently.
-The selected expansion pin should be configured as an input through ``rp.hk``.
+
+To start an IQ oscillator or an ASG on the first rising edge of P0::
+
+    rp.trig.iq0.mode = "start_on_rise"
+    rp.trig.iq0.source = "P0"
+    rp.trig.asg0.mode = "start_on_rise"
+    rp.trig.asg0.source = "P0"  # also sets rp.asg0.trigger_source to "dsp"
+    rp.trig.arm_all()  # wait for the next edge
+
+The table of the trigger widget has the same settings. The selected expansion pin
+must be configured as an input through ``rp.hk``. See
+:mod:`pyrpl.hardware_modules.trig` for the sources and the modes, and
+:doc:`board_synchronization` to start the modules of several boards together.
 
 Arithmetic module
 =================
@@ -195,8 +208,8 @@ near 0::
     rp.iq0.phase = 90.0      # adds 90 deg to the measured phase
 
 For timing closure, all three IQ modulators in ``cordic`` and ``cordic_vco``
-register their second multiplier products before adding them. This adds one
-8 ns cycle to the remodulated/direct IQ output. The profile metadata models
+register the sum of their second multiplier products before limiting it. This
+adds one 8 ns cycle to the remodulated/direct IQ output. The profile metadata models
 the additional cycle; demodulated quadrature and integrated-CORDIC latency are
 unchanged. The Network Analyzer correction delay is correspondingly four
 cycles in these profiles.

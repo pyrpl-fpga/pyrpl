@@ -766,7 +766,6 @@ class InputIq(InputSignal):
             # settings that a previous user of the IQ module may have changed
             modulation_at_2f="off",
             demodulation_at_2f="off",
-            trigger_source="immediately",
         )
         if "vco_on" in self.iq._setup_attributes:  # FPGA profiles with an IQ VCO
             settings["vco_on"] = False

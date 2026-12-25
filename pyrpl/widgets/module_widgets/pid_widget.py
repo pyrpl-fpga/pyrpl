@@ -3,6 +3,7 @@ A widget for pid modules.
 """
 
 from .base_module_widget import ModuleWidget
+from .trig_widget import TriggerLabel
 
 
 class PidWidget(ModuleWidget):
@@ -18,6 +19,9 @@ class PidWidget(ModuleWidget):
         input_filter_widget = self.attribute_widgets["inputfilter"]
         self.attribute_layout.removeWidget(input_filter_widget)
         self.main_layout.addWidget(input_filter_widget)
+        if self.module.trigger_channel is not None:
+            self.trigger_label = TriggerLabel(self.module.trigger_channel, self)
+            self.attribute_widgets["paused"].layout_v.insertWidget(3, self.trigger_label)
         for prop in ["p", "i"]:
             self.attribute_widgets[prop].widget.set_log_increment()
         # The derivative attributes are added to the module GUI only for the

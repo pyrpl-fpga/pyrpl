@@ -15,11 +15,26 @@ FPGA
 - the ``default`` profile meets all timing constraints: 24-bit IIR filter with
   8 biquads, pipelined IQ, PID, IIR and PWM blocks (their extra delays are
   taken into account by the transfer functions), no PID input filters
-- add an external sample-and-hold of the PIDs, driven by an expansion pin
-  (``pause_source``, ``pause_pin``, ``default`` profile)
-- add an external trigger of the IQ oscillators, to start the oscillators of
-  several boards on the same edge (``trigger_source``, ``trigger_pin``); see
-  :doc:`user_guide/board_synchronization`
+- the trigger module starts and stops the other modules: it has a channel for
+  each PID, IQ and ASG and for the scope (``rp.trig.iq0.source``, ``.mode``,
+  ``.active``, ``.arm()``, and ``rp.trig.arm_all()``). A channel follows an
+  expansion pin, the threshold of the trigger module, an ASG or the scope, and is
+  active while the source is high or low, from an edge on, or between two edges.
+  This gives a sample-and-hold of the PIDs, and starts the IQ oscillators of
+  several boards on the same edge (see :doc:`user_guide/board_synchronization`).
+  The widget of the trigger module has a table of the channels, and those of the
+  IQs and PIDs show what they wait for. All profiles except ``legacy`` (images
+  with the capability ``trigger_channels``, issue #501)
+- the widget of the trigger module shows if the trigger is armed, and arms it
+- redraw the schematic of the IQ modules: it is readable with dark themes too, its
+  wires do not cross any more, and it shows that ``phase`` shifts the demodulation
+  only, and the VCO of the ``cordic_vco`` profile
+- the trigger module can output 1 V while its input is above the threshold
+  (``rp.trig.output_signal = "level"``, same images)
+- the phase of the ASG at the scope trigger (``scopetriggerphase``) is that of the
+  trigger that starts the acquisition, not of the triggers after it. The ASGs
+  start 16 ns later on ``ext_positive_edge`` and ``ext_negative_edge``: the pin
+  goes through the same synchronizer as for the other modules (same images)
 - add a CORDIC phase detector, standalone and integrated in IQ0 and IQ1, with
   its widget (``cordic`` and ``cordic_vco`` profiles). The CORDICs of IQ0 and
   IQ1 take the full-width quadratures (before ``quadrature_factor``) and
@@ -37,6 +52,27 @@ FPGA
 - ASG bursts without delay (``delay_between_bursts = 0``) end: the first burst
   never did. A level trigger (``ext_raw``, ``high``) no longer interrupts the
   waveform for 8 ns at the end of some periods (same images)
+- IIR: the products are rounded to the nearest value, as in the ``legacy``
+  profile and in ``iir.simulate_filter_int()``. The pipelined block rounded them
+  down, which added an offset to the output (-9 mV with a 30 kHz resonance and 24
+  bits). With 24 bits, filters with poles at a low frequency can still be a few
+  mV off on DC signals; the ``iir32`` profile is more precise
+- the high-pass input filters (IQ, PID, IIR and trigger modules) limit their
+  output to +-1 V. With an input step above 1 V, it jumped to the opposite sign
+- the hysteresis of the scope and of the trigger module also works when
+  ``threshold`` +- ``hysteresis`` is beyond +-1 V: it was ignored, and noise gave
+  false triggers. The trigger is then armed again when the signal reaches the
+  end of its range
+- the PIDs of the ``no_iir`` profile have one more cycle of delay (40 ns instead
+  of 32 ns), as in ``pid_derivative``: a register in front of their input
+  filters, without which the image does not meet its timing constraints. The
+  transfer functions take it into account
+- the address of the register bus comes straight from a register: the slowest
+  paths of the images started there. Reading and writing registers takes as long
+  as before
+- every build writes its timing margins and the FPGA resources used to
+  ``profiles/<profile>/build_report.txt``, and ``publish_fpga_profile.py``
+  refuses an image that does not meet its timing constraints
 
 Software
 
@@ -65,8 +101,7 @@ Software
   state correctly
 - lockbox: an output also resets the pause and differential settings of the
   PID it reserves (``paused``, ``pause_gains``, ``differential_mode_enabled``,
-  ``pause_source``); left by a previous user of the PID, they prevented the
-  lock
+  and its trigger); left by a previous user of the PID, they prevented the lock
 - lockbox: ``lock(timeout=...)`` stops the lock sequence and returns False
   when the timeout expires; ``lock(setpoint=..., gain_factor=...)`` and
   ``lock_async(...)`` set these attributes of the final stage (they were

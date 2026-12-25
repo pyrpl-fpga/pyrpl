@@ -763,9 +763,13 @@ class HardwareModule(Module):
 
         if no name provided, will use cls.name
         """
-        self._client = parent.client
+        if isinstance(parent, HardwareModule):  # part of another module
+            self._client = parent._client
+            self._rp = parent._rp
+        else:
+            self._client = parent.client
+            self._rp = parent
         self._addr_base = self.addr_base
-        self._rp = parent
         super().__init__(parent, name=name)
         # self.__doc__ = "Available registers: \r\n\r\n" + self.help()
 
@@ -778,6 +782,15 @@ class HardwareModule(Module):
         new: name of new owner (eventually None)
         """
         pass
+
+    @property
+    def trigger_channel(self):
+        """
+        Channel of the trigger module that controls this module, e.g.
+        ``rp.trig.iq0`` for ``rp.iq0``. None if there is no such channel in the
+        FPGA image.
+        """
+        return getattr(getattr(self._rp, "trig", None), "channels", {}).get(self.name)
 
     @property
     def _frequency_correction(self):

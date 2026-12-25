@@ -1,0 +1,31 @@
+Last build of the FPGA profile "default"
+
+Date      2026-12-25 19:40, Vivado 2024.2
+SHA-256   fb72efced0d50faa52f7dc195674e28617139370e7eb99486c4e0bf91c95b6b2
+Timing    all constraints are met
+
+Timing margin                    worst (ns)  violations (ns)  failing endpoints
+Setup                                 0.050            0.000          0 / 31204
+Hold                                  0.030            0.000          0 / 31204
+Pulse width                           1.000            0.000          0 / 11383
+
+Worst margin by clock                   MHz       setup (ns)          hold (ns)
+pll_adc_clk                             125            0.334              0.030
+pll_dac_clk_1x                          125            0.585              0.249
+pll_pwm_clk                             250            0.050              0.040
+clk_fpga_3                              200            0.320              0.107
+pll_adc_clk > pll_dac_clk_1x                           2.648              0.417
+pll_adc_clk > pll_pwm_clk                              0.600              0.032
+
+Worst paths
+Setup  from pwm_rstn_reg[3]/C
+       to   pwm[3]/pwm_o_reg/R
+Hold   from i_asg/at_counts_a_reg[55]/C
+       to   i_asg/adv_trig_a/counter_reg[55]/D
+
+Resources                              used        available           used (%)
+Slices                                 4133             4400               93.9
+LUTs                                  13562            17600               77.1
+Registers                             11162            35200               31.7
+Block RAMs                               34               60               56.7
+DSPs                                     38               80               47.5
