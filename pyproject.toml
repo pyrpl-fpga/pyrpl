@@ -65,7 +65,7 @@ dev = [
 docs = [
     "nbconvert",
     "nbformat",
-    "sphinx",
+    "sphinx>=7.4",  # without a minimum, uv can fall back to 1.4.9, which does not import on Python >= 3.11
     "furo",
 ]
 
