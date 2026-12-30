@@ -18,20 +18,13 @@ Branches: `main` is at d40cf803 (#653). `fpga-profiles` is 92 commits ahead and 
 
 | # | Title | Why it can be closed |
 |---|-------|----------------------|
-| 371 | NA acquisition broken on Python 3.7 | Fixed in 2019 (3ad70526); Python 3.7 is no longer supported, and CI tests the NA |
-| 372 | NA at low frequency: rbw bug | The rbw bug was fixed in 2019 (python3-only branch) |
-| 394 | Lockbox `extra_module` not operational | Implemented: an output inserts its extra module (iir, pid or iq) before its PID (`output.py`) |
-| 449 | Lockbox AttributeError `tabButton(...).resize` | `main` checks the tab buttons for None (`lockbox_widget.py`), as the reporter proposed |
-| 577 | Custom FPGA upload with OS 2.00 | 0.9.9.0 loads the overlay on OS 2 and 3; 0.9.9.2 fixes the image name on OS 2.0 |
-| 642 | Input creation bugged on `fpga-profiles` | Fixed on the branch by 98eab649 "fix adding input issues" (2026-10-27, the day it was opened); the bug never reached `main` |
-| 648 | AllardKatan's UX changes: submit them as PRs? | Done: PRs 644–647 and 649 merged into `main`, 650 into `fpga-profiles`; the last one, #651, is followed in its PR |
+
 
 ### Answered, or no reply from the reporter (12)
 
 | # | Title | State |
 |---|-------|-------|
-| 465 | How does autolock work? | Answered 2026-10-22. The answer says "I'm closing this issue", but it is still open |
-| 443 | asg and scope on `_FAKE_` | Answered 2026-10-21: the simulated board does not simulate signals |
+
 | 462 | Change the PID gains automatically | Answered 2026-10-21 with links to the verilog and Python code |
 | 640 | Synchronizing 2 IQ modules, not the third | Answered 2026-10-21 (`iq1._synchronize(modules=["iq1", "iq2"])`); no reply since |
 | 584 | Where is the code of the IQ module? | Answered 2025-10-28 and 2026-09-16 |
@@ -70,21 +63,15 @@ Comment with the link to the docs, and close them when the merge (version 1.0) i
 
 | # | Title | Solved by |
 |---|-------|-----------|
-| 488 | Massive FPGA timing violations | The `default` profile meets all timing constraints: pipelined IQ, PID, IIR and PWM; 24-bit IIR with 8 biquads; no PID input filters. Announced in the issue on 2026-09-16 |
 | 507 | Derivative term in the PID | `pid_derivative` profile (band-limited derivative; also in the `arithmetic` profile) |
 | 509 | 0 Hz beat note: 2-input CORDIC | `cordic` profile: CORDIC phase detector, standalone with two inputs, and in IQ0 and IQ1 |
-| 508 | Digital phasor: phase difference of 2 paths | The same CORDIC phase output |
 | 461 | NCO output | IQ VCO (`vco_input`, `vco_range`, `vco_on`, `cordic_vco` profile), from the `vco` branch the reporter was given |
 | 587 | IN1/IN2 ratio as PID input | `arithmetic` profile: ratio, product and polynomial of two signals. The sum and the difference already work with the PID differential mode |
-| 459 | Simple mixer (square wave times a PID output) | `arithmetic` profile: product of the ASG and PID outputs, with `output_direct` |
 | 501 | Level trigger to start a PID | Partly: `pause_source="external"` and `pause_pin` run or hold a PID from an expansion pin (`default` profile). The level detection itself needs an external comparator |
 | 389 | SCPI server | Read-only SCPI server and `SignalPlotter` (`user_guide/scpi_server`) |
 | 331 | Longer scope acquisitions | `SignalPlotter` records DSP signals for any duration through the SCPI server, with a gap of about 1 ms every 0.25 s. Gap-free streaming stays in #17 |
-| 571 | Which branch has the IIR? | After the merge, `main` has the IIR (`default` and `iir32` profiles). The `modif_fpga_pfd` branch the reporter uses has none. Answer with `user_guide/fpga_profiles` |
-| 396 | API page out of date | `api.rst` rewritten: module list per profile, `voltage_in1`, lockbox section |
-| 363 | Lockbox API changes | Done on the branch (section 5). It can also be closed now, as #357 was |
-| 343 | ASG output not working (read error at 0x40210000) | The 2019 fix (34a3c122 "fixes bug with asg write on particular network setups") never reached `main`: the monitor client still used `socket.send`, which can send only part of the 64 kB ASG table. Fixed on 2026-12-07: `sendall`, complete answers, and an error instead of a hang when the server closes the connection (`test_redpitaya_client.py`) |
-| 435 | Network analyzer docs out of date | The example of the `NetworkAnalyzer` docstring used undefined variables, and its `na.stop = 1000` replaced the `stop()` method. Rewritten on 2026-12-07; `test_na.py::test_docstring_example` runs it on the board |
+
+
 
 ---
 
@@ -93,7 +80,6 @@ Comment with the link to the docs, and close them when the merge (version 1.0) i
 | # | What | Action |
 |---|------|--------|
 | 634, 636 | CI fixes and the hardware/no-hardware split | Already merged into `fpga-profiles`. GitHub should mark them merged once `main` contains their commits; otherwise close them |
-| 610 | FabryPerotAnalogPdh | `FPAnalogPdh` is already on `main` and fixed on `fpga-profiles`: close the PR unless something in it is missing |
 | 651 | Spectrum analyzer: harmonic oscillator fit (AllardKatan) | To review; the author was asked to rebase it on `fpga-profiles` |
 | 635, and Dependabot 616 617 621 622 632 633 637 641 643 | Dependency bumps | After the merge, update `uv.lock` once and close them; Dependabot also closes the ones the new lock supersedes. Add `groups:` to `.github/dependabot.yml`. **bleach is no longer maintained** (6.4.0 notes) |
 
@@ -126,12 +112,9 @@ Comment with the link to the docs, and close them when the merge (version 1.0) i
 | # | Title | Note |
 |---|-------|------|
 | 132 | Smooth transitions between lock stages | |
-| 256 | Curve viewer improvements | Merge with #262 (section 5) |
 | 342 | Lock to any point of an MZI | The CORDIC phase (after the merge) could do it with two signals in quadrature |
 | 348 | Error-signal-free locking scheme | |
-| 358 | Lockbox UX | |
 | 362 | Exception when the board is used by another client (also #274, #339) | Not done: a new connection still kills the server (`killall monitor_server`) |
-| 381 | Unwrap phase button in the NA | |
 | 391 | Third scope channel | Also asked in #67 |
 | 423 | Phase lock of the two ASG channels | `start_phase` exists. Left: start both channels on the same trigger, and document it |
 | 429 | New PFD for the PLL | |
