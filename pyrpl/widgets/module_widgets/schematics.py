@@ -56,6 +56,8 @@ class IqSchematic(QtWidgets.QWidget):
     # distance between two rows, in heights of a line of text
     min_pitch = 2.0
     max_pitch = 3.5
+    # space above the first row and below the last one, for blocks of two lines
+    margins = 3.0
 
     def __init__(self, settings, parent=None):
         super().__init__(parent)
@@ -74,8 +76,7 @@ class IqSchematic(QtWidgets.QWidget):
     # geometry
 
     def _height(self, pitch):
-        # half a block of two lines at the top, of one line at the bottom
-        return int(((len(ROWS) - 1) * pitch + 2.7) * self.fontMetrics().height())
+        return int(((len(ROWS) - 1) * pitch + self.margins) * self.fontMetrics().height())
 
     def minimumSizeHint(self):
         return QtCore.QSize(0, self._height(self.min_pitch))
@@ -99,9 +100,9 @@ class IqSchematic(QtWidgets.QWidget):
     def rows(self):
         """Heights of the rows, by name."""
         line = self.fontMetrics().height()
-        available = (self.height() / line - 2.7) / (len(ROWS) - 1)
+        available = (self.height() / line - self.margins) / (len(ROWS) - 1)
         pitch = min(max(available, self.min_pitch), self.max_pitch) * line
-        return {name: 1.5 * line + index * pitch for index, name in enumerate(ROWS)}
+        return {name: self.margins / 2 * line + index * pitch for index, name in enumerate(ROWS)}
 
     def blocks(self):
         """The blocks, by name."""
@@ -154,7 +155,9 @@ class IqSchematic(QtWidgets.QWidget):
             blocks[f"low_pass_{quadrature}"] = symbol(
                 "low_pass", left + 0.25 * (right - left), y[quadrature], 2.2, 1.5, "bandwidth"
             )
-            analyzer = box("signal", 0, y[row], "network analyzer")
+            # on two lines: with a wide font, one line would reach the caption
+            # of the low-pass filter
+            analyzer = box("signal", 0, y[row], "network\nanalyzer")
             analyzer.rect.moveRight(right - 0.5 * line)
             blocks[f"network_analyzer_{quadrature}"] = analyzer
         if "vco_input" in x:
