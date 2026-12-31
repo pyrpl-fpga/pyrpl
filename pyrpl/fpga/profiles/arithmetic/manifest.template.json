@@ -2,7 +2,7 @@
   "id": "arithmetic",
   "description": "Two-input polynomial, multiplier, and divider profile with PID derivatives",
   "abi_version": 1,
-  "capabilities": ["asg_advanced_trigger", "arithmetic", "iq", "pid", "pid_derivative", "three_pids", "trigger_channels", "pwm"],
+  "capabilities": ["asg_advanced_trigger", "arithmetic", "iq", "pid", "pid_anti_windup", "pid_derivative", "three_pids", "trigger_channels", "pwm"],
   "hardware_modules": [
     "HK", "AMS", "Scope", "Sampler", "Asg0", "Asg1",
     "Pwm", "Pwm", "Arithmetic", "Iq", "Iq", "Iq", "Pid", "Pid", "Pid", "Trig"

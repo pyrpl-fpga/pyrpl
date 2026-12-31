@@ -627,8 +627,8 @@ Control with the integral value register
     # turn on integrator to whatever negative gain
     pid.i = -10
 
-    # set integral value above the maximum positive voltage
-    pid.ival = 1.5
+    # start from the maximum output voltage
+    pid.ival = 1
 
     #take 1000 points - jitter of the ethernet delay will add a noise here but we dont care
     for n in range(1000):
@@ -645,16 +645,15 @@ Control with the integral value register
 
 Again, what do we see? We set up the pid module with a constant
 (positive) input from the ASG. We then turned on the integrator (with
-negative gain), which will inevitably lead to a slow drift of the output
-towards negative voltages (blue trace). We had set the integral value
-above the positive saturation voltage, such that it takes longer until
-it reaches the negative saturation voltage. The output of the pid module
-is bound to saturate at +- 1 Volts, which is clearly visible in the
-green trace. The value of the integral is internally represented by a 32
-bit number, so it can practically take arbitrarily large values compared
-to the 14 bit output. You can set it within the range from +4 to -4V,
-for example if you want to exloit the delay, or even if you want to
-compensate it with proportional gain.
+negative gain), which will inevitably lead to a slow drift of the
+integral value and of the output from the maximum to the minimum
+voltage, where both stop. The integral value always stays within the
+output limits ``pid.min_voltage`` and ``pid.max_voltage`` (+-1 V by
+default), also if you set it to a value beyond them. This anti-wind-up
+lets the output leave a limit as soon as the error signal changes sign.
+In the ``legacy`` FPGA profile, which has no anti-wind-up, the integral
+value can go from -4 V to +4 V, and the output only leaves a limit once
+the integral value has come back.
 
 Input filters
 ^^^^^^^^^^^^^
@@ -1189,7 +1188,7 @@ integrator will naturally drift into the resonance and stay there:
         sleep(0.01)
         if pid.ival <= -1:
             print("Resonance missed. Trying again slower..")
-            pid.ival = 1.2 #overshoot a little
+            pid.ival = 1.0 # start again from the maximum
             pid.i /= 2
     print("Resonance approch successful")
 

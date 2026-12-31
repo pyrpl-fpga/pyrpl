@@ -3,9 +3,12 @@
   "description": "Three-IQ profile without IIR and with four-stage PID input filters",
   "abi_version": 1,
   "capabilities": [
+    "asg_advanced_trigger",
     "iq",
     "pid",
+    "pid_anti_windup",
     "three_pids",
+    "trigger_channels",
     "pid_input_filters",
     "pwm"
   ],
@@ -41,7 +44,7 @@
       "_quadrature_delay": 4
     },
     "pid": {
-      "_delay": 4
+      "_delay": 5
     }
   },
   "hardware": {
@@ -66,7 +69,7 @@
   },
   "bitstream": {
     "filename": "red_pitaya.bin",
-    "sha256": "df8931aa054831ef0f706fcfadef5eb7f89f7f3897e8512341af9092a9d9f3ac"
+    "sha256": "08d70fc9f8ee4667cfaebacdb16a736f41102a000896e0d276f05c247e81c3a1"
   },
   "dtbo": {
     "filename": "red_pitaya.dtbo",

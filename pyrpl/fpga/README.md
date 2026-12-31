@@ -322,6 +322,19 @@ It checks that the high-pass filters limit their output instead of wrapping it
 to the opposite sign, and that the hysteresis of the scope and of the trigger
 module works with any threshold. Success is reported as `SATURATION_TEST_PASS`.
 
+The anti-wind-up of the PIDs is tested with:
+
+```bat
+cd pyrpl\fpga
+run_pid_tb.bat
+```
+
+It compares the integrator bit by bit with a reference, with random signals,
+gains and limits, and checks that it stays between `out_min` and `out_max`, that
+the output leaves a limit without delay, and that noise that brings the output
+to a limit does not shift a lock. The PID of the `no_iir` profile, a separate
+file, has the same tests. Success is reported as `PID_TEST_PASS`.
+
 To load an unpublished build for hardware testing while retaining the correct
 Python contract, select its profile and override only the binary path:
 

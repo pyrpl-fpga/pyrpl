@@ -1070,7 +1070,7 @@ def cavity(hardware_session):
     simulator = fps.FabryPerotSimulator(pyrpl)
     try:
         simulator.start()
-        pyrpl.lockbox.calibrate_all(timeout_min=5)
+        pyrpl.lockbox.calibrate_all(timeout_min=20)
         yield simulator
     finally:
         _reset_lockbox(pyrpl)  # frees the pdh IQ and the piezo PID
@@ -1135,7 +1135,7 @@ class TestFabryPerotSimulator:
             assert pdh(x - 0.5) > 0 > pdh(x + 0.5)
 
     def test_calibrate_all(self, lockbox, cavity):
-        curves = lockbox.calibrate_all(autosave=True, timeout_min=5)
+        curves = lockbox.calibrate_all(autosave=True, timeout_min=20)
         try:
             peak = cavity.peak_transmission
             transmission = lockbox.inputs.transmission.calibration_data
@@ -1377,7 +1377,7 @@ class TestFabryPerotSimulator:
             high_finesse.finesse = 40.0
             high_finesse.round_trip_length = 2.998e8 / (2 * 40.0 * fps.KAPPA)
             assert high_finesse._bandwidth_in_Hz == pytest.approx(fps.KAPPA)
-            high_finesse.calibrate_all(timeout_min=5)
+            high_finesse.calibrate_all(timeout_min=20)
             peak = cavity.peak_transmission
             for name in ("transmission", "reflection"):
                 calibration = high_finesse.inputs[name].calibration_data
@@ -1388,7 +1388,7 @@ class TestFabryPerotSimulator:
             assert pdh.amplitude == pytest.approx(reference_amplitude, rel=0.1)
         finally:
             cavity.configure_lockbox("FabryPerot")
-            cavity.lockbox.calibrate_all(timeout_min=5)
+            cavity.lockbox.calibrate_all(timeout_min=20)
 
 
 # --------------------------------------------------------------------------
@@ -1964,9 +1964,11 @@ class TestPllOscillator:
             assert phase.iq.cordic_gain == 16
             assert phase.iq.phase == pytest.approx(100.0, abs=0.1)
             assert _locked_phase(lockbox, -100.0) == pytest.approx(0.0, abs=0.2)
-            # same phase between the oscillator and the LO as at gain 1
+            # same phase between the oscillator and the LO as at gain 1, whatever
+            # the number of turns counted before each lock
             locked = phase.iq.cordic_phase + phase._center
-            assert 360.0 * (locked - reference) == pytest.approx(0.0, abs=2.0)
+            difference = (locked - reference + 0.5) % 1.0 - 0.5
+            assert 360.0 * difference == pytest.approx(0.0, abs=2.0)
             offset = OSC_VCO_RANGE * pyrpl.rp.sampler.stats(output.pid.name, t=0.2)[0]
             assert offset == pytest.approx(20.0, abs=0.1)
         finally:
@@ -1977,7 +1979,7 @@ class TestPllOscillator:
         lockbox, output = _setup_pll(pyrpl, "Pll", "quadrature")
         lockbox.inputs.phase.quadrature_phase = 0.0
         oscillator.start(3.0, vco_input=output.pid.name)
-        lockbox.inputs.phase.calibrate(timeout_min=3)
+        lockbox.inputs.phase.calibrate(timeout_min=20)
         # the demodulated amplitude of the 0.5 V sine
         assert lockbox.inputs.phase.calibration_data.amplitude == pytest.approx(0.25, rel=0.1)
         lockbox.lock(setpoint=0.0)

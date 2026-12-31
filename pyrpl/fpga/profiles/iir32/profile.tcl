@@ -9,3 +9,6 @@ set place_directive ExtraTimingOpt
 set phys_opt_directive AggressiveExplore
 set route_directive AggressiveExplore
 set post_route_phys_opt_passes 1
+# Vivado 2024.2 can terminate without an error while running parallel
+# post-route AggressiveExplore on this dense profile.
+set post_route_phys_opt_max_threads 1

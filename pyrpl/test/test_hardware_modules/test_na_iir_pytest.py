@@ -255,6 +255,10 @@ class TestIir(TestPyrpl):
         0.5,
     )
     loops = 80
+    # The amplitude is a whole number of LSBs: the IQ truncates it, while the
+    # network analyzer divides by the requested value (0.01 V, 81.92 LSBs, gives
+    # an error of 1.2 %). At 0.02 V, the filter saturates at its resonance of
+    # 47 kHz, which spoils the next points too.
     naset = dict(
         start_freq=3e3,
         stop_freq=50e3,
@@ -262,7 +266,7 @@ class TestIir(TestPyrpl):
         rbw=300,  # 1000,1000
         average_per_point=3,  # 5
         trace_average=1,
-        amplitude=0.02,
+        amplitude=82 / 8192,
         output_direct="off",
         logscale=True,
     )
@@ -292,7 +296,7 @@ class TestIir(TestPyrpl):
         rbw=1000,
         average_per_point=1,
         trace_average=1,
-        amplitude=0.01,
+        amplitude=82 / 8192,  # whole number of LSBs, see setting 2
         output_direct="off",
         logscale=True,
     )

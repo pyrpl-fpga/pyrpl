@@ -1,31 +1,31 @@
 Last build of the FPGA profile "pid_derivative"
 
-Date      2026-12-25 21:13, Vivado 2024.2
-SHA-256   2f99f4fc7fd92979f5e5bbf45758f825e96c38819bf826a02770864c21742892
+Date      2026-12-30 15:56, Vivado 2024.2
+SHA-256   6fe79f09da01e0bcef43d60bc11c2ff22604e5d84b5432190cb5038b9b22f880
 Timing    all constraints are met
 
 Timing margin                    worst (ns)  violations (ns)  failing endpoints
-Setup                                 0.083            0.000          0 / 30017
-Hold                                  0.033            0.000          0 / 30017
-Pulse width                           1.000            0.000          0 / 11016
+Setup                                 0.102            0.000          0 / 30310
+Hold                                  0.019            0.000          0 / 30310
+Pulse width                           1.000            0.000          0 / 11092
 
 Worst margin by clock                   MHz       setup (ns)          hold (ns)
-pll_adc_clk                             125            0.083              0.033
-pll_dac_clk_1x                          125            0.587              0.265
-pll_pwm_clk                             250            0.219              0.159
-clk_fpga_3                              200            0.199              0.077
-pll_adc_clk > pll_dac_clk_1x                           2.560              0.594
-pll_adc_clk > pll_pwm_clk                              0.625              0.131
+pll_adc_clk                             125            0.243              0.019
+pll_dac_clk_1x                          125            0.604              0.170
+pll_pwm_clk                             250            0.214              0.104
+clk_fpga_3                              200            0.102              0.112
+pll_adc_clk > pll_dac_clk_1x                           1.629              0.730
+pll_adc_clk > pll_pwm_clk                              0.605              0.116
 
 Worst paths
-Setup  from i_dsp/sum1_reg[13]/C
-       to   i_dsp/genblk5[6].iq/inputfilter/genblk2[0].lpf/delta_reg[34]/D
-Hold   from i_dsp/genblk2[0].i_pid/pid_input_filter.inputfilter/genblk2[2].lpf/y_reg[13]/C
-       to   i_dsp/genblk2[0].i_pid/pid_input_filter.inputfilter/genblk2[2].lpf/y_reg[16]/D
+Setup  from i_ps/system_i/system_i/axi_protocol_converter_0/inst/gen_axilite.gen_b2s_conv.axilite_b2s/WR.b_channel_0/bid_fifo_0/cnt_read_reg[1]/C
+       to   i_ps/system_i/system_i/axi_protocol_converter_0/inst/gen_axilite.gen_b2s_conv.axilite_b2s/WR.aw_channel_0/cmd_translator_0/incr_cmd_0/axaddr_incr_reg[9]/D
+Hold   from i_scope/adc_wp_reg[3]/C
+       to   i_scope/adc_b_buf_reg_5/ADDRARDADDR[4]
 
 Resources                              used        available           used (%)
-Slices                                 4147             4400               94.3
-LUTs                                  15039            17600               85.5
-Registers                             10803            35200               30.7
+Slices                                 4191             4400               95.3
+LUTs                                  15002            17600               85.2
+Registers                             10877            35200               30.9
 Block RAMs                               34               60               56.7
-DSPs                                     33               80               41.3
+DSPs                                     36               80               45.0

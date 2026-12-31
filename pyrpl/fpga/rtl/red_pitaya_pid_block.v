@@ -264,37 +264,47 @@ assign kp_mult = (pause_p==1'b1) ? $signed({15+GAINBITS{1'b0}}) : $signed(error)
 //---------------------------------------------------------------------------------
 // Integrator - 2 cycles delay (but treat similar to proportional since it
 // will become negligible at high frequencies where delay is important)
+//
+// Anti-wind-up: the integrator stays between the output limits. It stops at a
+// limit while the error pushes it further out, and leaves it as soon as the
+// error changes sign. It is also brought back to the limit when a value beyond
+// it is written, or when the limit is moved past it.
+// Only the integrator is compared with the limits, not the output: noise times
+// the proportional gain may bring the output to a limit in normal operation,
+// and stopping the integrator then would shift the lock point.
+// If out_min > out_max, out_max applies, as for the output.
 
-//formerly
-//-localparam IBW = 64; //integrator bit-width. Over-represent the integral sum to record longterm drifts
-//-reg   [15+GAINBITS-1: 0] ki_mult  ;
-localparam IBW = ISR+16; //integrator bit-width. Over-represent the integral sum to record longterm drifts (overrepresented by 2 bits)
+localparam IBW = ISR+16; //integrator bit-width: a sign bit and 2 bits above the output range, for the values written to set_ival
 reg signed  [16+GAINBITS-1: 0] ki_mult ;
-wire signed [IBW  : 0] int_sum       ;
+wire signed [IBW-1: 0] int_sum       ;
 reg signed  [IBW-1: 0] int_reg       ;
+wire                   int_hold      ;
 
 always @(posedge clk_i) begin
    if (rstn_i == 1'b0) begin
-      ki_mult  <= {15+GAINBITS{1'b0}};
+      ki_mult  <= {16+GAINBITS{1'b0}};
       int_reg  <= {IBW{1'b0}};
    end
    else begin
+      if (run_i && !ival_write)
+         ki_mult <= $signed(error) * $signed(set_ki) ;
+
       if (ival_write)
          int_reg <= { {IBW-16-ISR{set_ival[16-1]}},set_ival[16-1:0],{ISR{1'b0}}};
-      else if (run_i) begin
-         ki_mult <= $signed(error) * $signed(set_ki) ;
-         if (int_sum[IBW+1-1:IBW+1-2] == 2'b01) //normal positive saturation
-            int_reg <= {1'b0,{IBW-1{1'b1}}};
-         else if (int_sum[IBW+1-1:IBW+1-2] == 2'b10) // negative saturation
-            int_reg <= {1'b1,{IBW-1{1'b0}}};
-         else
-            int_reg <= int_sum[IBW-1:0]; // use sum as it is
-      end
+      else if (int_shr > out_max)
+         int_reg <= { {IBW-14-ISR{out_max[14-1]}},out_max,{ISR{1'b0}}};
+      else if (int_shr < out_min && int_shr < out_max)
+         int_reg <= { {IBW-14-ISR{out_min[14-1]}},out_min,{ISR{1'b0}}};
+      else if (run_i && !int_hold)
+         int_reg <= int_sum;
    end
 end
 
+// One step is at most 1/256 V: the sum of an integrator within the limits and
+// of a step cannot overflow.
 assign int_sum = (pause_i==1'b1) ? $signed(int_reg) : $signed(ki_mult) + $signed(int_reg);
 assign int_shr = $signed(int_reg[IBW-1:ISR]) ;
+assign int_hold = (int_shr >= out_max && ki_mult > 0) || (int_shr <= out_min && ki_mult < 0);
 
 //---------------------------------------------------------------------------------
 // Band-limited derivative. One DSP computes Kd * (error[n]-error[n-1]).

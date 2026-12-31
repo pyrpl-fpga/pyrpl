@@ -202,10 +202,14 @@ def test_modules_start_on_the_same_edge(hardware_session):
             traces = wait(acquisition, timeout=5)
             assert all(channel.active for channel in channels)
             times = scope.times
-            before = (times > times[0] + 1e-6) & (times < -1e-6)
+            # the scope overwrites the first points of the trace with the last ones
+            valid = times > times[0] + 1e-6
+            before = valid & (times < -1e-6)
             for trace in traces:
-                assert np.max(np.abs(trace[before])) < 0.01
-                start = times[np.flatnonzero(np.abs(trace) > 0.05)[0]]
+                # a stopped ASG ends its period and keeps its last value: up to
+                # one phase step after zero, 0.5 V * sin(360 deg * 1 MHz / 125 MHz)
+                assert np.max(np.abs(trace[before])) < 0.03
+                start = times[np.flatnonzero(valid & (np.abs(trace) > 0.05))[0]]
                 assert abs(start) < 0.5e-6
             hk.expansion_P0 = False
             sleep(0.001)

@@ -304,6 +304,23 @@ class TestPidNaIq(TestPyrpl):
                 c.add_child(CurveDB.create(f, relerror, name="test_na_pid-failed-relerror"))
                 raise AssertionError(maxerror)
 
+    def _scan_with_integrator(self, pid, points_per_part):
+        """Network analyzer scan of a pid with an integral gain, in short parts
+        that start with ival = 0. The iq output is rounded down: its mean of
+        -0.5 LSB drives the integrator to its limit during a long scan (e.g.
+        over a slow connection). Returns the frequencies and the data."""
+        na = self.na
+        frequencies = np.array(na.frequencies)
+        scanned, data = [], []
+        # at least 2 points per part: a scan of one point is a zero-span scan
+        for part in np.array_split(frequencies, len(frequencies) // points_per_part):
+            na.setup(start_freq=part[0], stop_freq=part[-1], points=len(part))
+            pid.ival = 0
+            data.append(np.array(na.single()))
+            scanned.append(np.array(na.data_x))
+        na.setup(start_freq=frequencies[0], stop_freq=frequencies[-1], points=len(frequencies))
+        return np.concatenate(scanned), np.concatenate(data)
+
     def test_pid_na2(self):
         # setup a pid module with a bunch of different settings and measure
         # its transfer function, and compare it to the model.
@@ -338,10 +355,8 @@ class TestPidNaIq(TestPyrpl):
             pid.p = 0.025
             pid.i = 250
             pid.d = 0
-            pid.ival = 0
             pid.inputfilter = 0
-            data = na.single()
-            f = na.data_x
+            f, data = self._scan_with_integrator(pid, points_per_part=10)
             plotdata.append((f, data, f"p={pid.p:.1e}, i={pid.i:.1e}"))
             theory = pid.transfer_function(f)
             relerror = np.abs((data - theory) / theory)
@@ -628,6 +643,54 @@ class TestPidNaIq(TestPyrpl):
             # un-pause for later
             pid.paused = False
 
+    @pytest.mark.requires_fpga("pid_anti_windup")
+    def test_pid_anti_windup(self):
+        """The integrator stays within the output limits.
+
+        The FPGA side is also tested by fpga/run_pid_tb.bat."""
+
+        def check(pid, expected):
+            assert pid.ival == expected, pid.name
+            # the sampler has a slightly different scale (8191 counts per volt)
+            assert pid.current_output_signal == pytest.approx(expected, abs=2e-4), pid.name
+
+        for pid in self.pyrpl.pids.all_modules:
+            pid.setup(
+                input="off",
+                output_direct="off",
+                setpoint=0,
+                p=0,
+                i=0,
+                inputfilter=0,
+                max_voltage=0.5,
+                min_voltage=-0.25,
+                pause_gains="off",
+                paused=False,
+            )
+            try:
+                # a constant error signal brings the integrator to a limit
+                # within 1 ms, where it stops: not a single step beyond it
+                pid.i = 1e4
+                for setpoint, limit in ((-0.1, 0.5), (0.1, -0.25), (-0.1, 0.5)):
+                    pid.setpoint = setpoint
+                    sleep(0.01)
+                    check(pid, limit)
+                # values written beyond the limits
+                pid.i = 0
+                for value, expected in ((0.9, 0.5), (0.3, 0.3), (-4, -0.25)):
+                    pid.ival = value
+                    assert pid.ival == pytest.approx(expected, abs=1e-4), pid.name
+                # limits moved past the integrator, which does not come back
+                # when they are restored
+                pid.ival = 0.4
+                pid.max_voltage = 0.125
+                check(pid, 0.125)
+                pid.max_voltage = 0.5
+                check(pid, 0.125)
+            finally:
+                pid.setup(setpoint=0, i=0, max_voltage=1, min_voltage=-1)
+                pid.ival = 0
+
     @pytest.mark.requires_fpga("trigger_channels")
     def test_pid_external_pause(self):
         """Hold the complete PID output low on P0 and resume it high."""
@@ -773,8 +836,8 @@ class TestPidNaIq(TestPyrpl):
             )
             # test_pid_paused deliberately leaves the integrator saturated.
             # The derivative response must not depend on that earlier test's
-            # hardware state, especially since changing i does not clear ival.
-            pid.ival = 0
+            # hardware state, especially since changing i does not clear ival:
+            # _scan_with_integrator does.
             assert pid.d == pytest.approx(100e3, rel=2e-4)
             assert np.sign(pid.d) == 1
             requested_cutoff = pid.derivative_filter_ratio * abs(pid.d)
@@ -788,8 +851,7 @@ class TestPidNaIq(TestPyrpl):
                 requested_cutoff, pid._frequency_correction
             )
 
-            data = na.single()
-            frequencies = na.data_x
+            frequencies, data = self._scan_with_integrator(pid, points_per_part=3)
             theory = pid.transfer_function(frequencies)
             relative_error = np.abs((data - theory) / theory)
             artifact = save_frequency_response(
@@ -1053,7 +1115,7 @@ class TestPidNaIq(TestPyrpl):
             assert pretrigger.size > 0
             assert np.max(np.abs(pretrigger)) < 0.01
 
-            active_indices = np.flatnonzero(np.abs(trace) > 0.05)
+            active_indices = np.flatnonzero((np.abs(trace) > 0.05) & (times > times[0] + 1e-6))
             assert active_indices.size > 0
             first_active_time = times[active_indices[0]]
             assert abs(first_active_time) < 0.5e-6
@@ -1076,8 +1138,9 @@ class TestPidNaIq(TestPyrpl):
             # Armed while the pin is high, the IQ must wait until the pin goes
             # low and then high again.
             def iq_peak():
-                _, _, maximum, minimum = rp.sampler.stats("iq0", t=0.02)
-                return max(maximum, -minimum)
+                # a fixed number of samples: over a slow connection, a fixed
+                # duration may give a single one, close to a zero of the sine
+                return max(abs(rp.sampler.iq0) for _ in range(20))
 
             assert iq_peak() > 0.1
             rp.trig.iq0.arm()

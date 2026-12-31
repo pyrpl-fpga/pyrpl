@@ -3,11 +3,14 @@
   "description": "Two-input polynomial, multiplier, and divider profile with PID derivatives",
   "abi_version": 1,
   "capabilities": [
+    "asg_advanced_trigger",
     "arithmetic",
     "iq",
     "pid",
+    "pid_anti_windup",
     "pid_derivative",
     "three_pids",
+    "trigger_channels",
     "pwm"
   ],
   "hardware_modules": [
@@ -77,7 +80,7 @@
   },
   "bitstream": {
     "filename": "red_pitaya.bin",
-    "sha256": "a84ea458a3c034f58729583c9082bd9dc47357322152b02bdf22ba1ca628bd35"
+    "sha256": "998837dd9ecbb2574c24cdccae9748fbfad000c00bacce82ef238dcdb1c5e09c"
   },
   "dtbo": {
     "filename": "red_pitaya.dtbo",

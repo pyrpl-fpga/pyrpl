@@ -15,6 +15,12 @@ FPGA
 - the ``default`` profile meets all timing constraints: 24-bit IIR filter with
   8 biquads, pipelined IQ, PID, IIR and PWM blocks (their extra delays are
   taken into account by the transfer functions), no PID input filters
+- PID anti-wind-up: the integrator stays between ``min_voltage`` and
+  ``max_voltage`` instead of +-4 V, also when ``ival`` is written or a limit is
+  changed. A PID whose output was at a limit reacts as soon as the error signal
+  changes sign; before, its integrator first had to come back from up to 4 V.
+  Locks whose integrator does not reach a limit behave as before. All profiles
+  except ``legacy`` (images with the capability ``pid_anti_windup``)
 - the trigger module starts and stops the other modules: it has a channel for
   each PID, IQ and ASG and for the scope (``rp.trig.iq0.source``, ``.mode``,
   ``.active``, ``.arm()``, and ``rp.trig.arm_all()``). A channel follows an
@@ -102,6 +108,10 @@ Software
 - lockbox: an output also resets the pause and differential settings of the
   PID it reserves (``paused``, ``pause_gains``, ``differential_mode_enabled``,
   and its trigger); left by a previous user of the PID, they prevented the lock
+- lockbox: an output is reported as saturated, and the lockbox as not locked,
+  when its integrator and its voltage are at the same limit. This was never
+  detected at the default limit of +1 V, nor at limits that the 14-bit registers
+  round outwards
 - lockbox: ``lock(timeout=...)`` stops the lock sequence and returns False
   when the timeout expires; ``lock(setpoint=..., gain_factor=...)`` and
   ``lock_async(...)`` set these attributes of the final stage (they were
