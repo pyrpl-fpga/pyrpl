@@ -8,6 +8,8 @@ import shutil
 from pathlib import Path
 
 FPGA_ROOT = Path(__file__).resolve().parent
+# Sentence of the Vivado timing summary of a design without timing violations.
+TIMING_MET = "All user specified timing constraints are met."
 
 
 def _sha256(path):
@@ -21,12 +23,18 @@ def publish(profile_id, force=False):
     profile_dir = FPGA_ROOT / "profiles" / profile_id
     template_path = profile_dir / "manifest.template.json"
     source_bitstream = FPGA_ROOT / "build" / profile_id / "red_pitaya.bin"
+    timing_summary = FPGA_ROOT / "build" / profile_id / "post_route_timing_summary.rpt"
     source_dtbo = FPGA_ROOT / "bitstreams" / "default" / "red_pitaya.dtbo"
     destination = FPGA_ROOT / "bitstreams" / profile_id
 
-    for source in (template_path, source_bitstream, source_dtbo):
+    for source in (template_path, source_bitstream, timing_summary, source_dtbo):
         if not source.is_file():
             raise FileNotFoundError(source)
+    if TIMING_MET not in timing_summary.read_text(encoding="utf-8", errors="replace"):
+        raise ValueError(
+            f"The build of {profile_id!r} does not meet its timing constraints and cannot be "
+            f"published, see {timing_summary}"
+        )
     if destination.exists() and not force:
         raise FileExistsError(
             f"{destination} already exists; use --force to replace this staged profile"

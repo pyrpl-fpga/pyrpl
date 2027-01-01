@@ -1,0 +1,31 @@
+Last build of the FPGA profile "legacy"
+
+Date      2026-09-15 14:38, Vivado 2024.2
+SHA-256   013d9f3ab0b6aaf6d914fdad035daee5485ea7fc948f771569d042b52e0b0253
+Timing    CONSTRAINTS ARE NOT MET
+
+Timing margin                    worst (ns)  violations (ns)  failing endpoints
+Setup                                -4.886       -11338.212       9000 / 36782
+Hold                                  0.051            0.000          0 / 36782
+Pulse width                           1.000            0.000          0 / 14539
+
+Worst margin by clock                   MHz       setup (ns)          hold (ns)
+pll_adc_clk                             125           -4.886              0.051
+pll_dac_clk_1x                          125            0.629              0.251
+pll_pwm_clk                             250           -0.657              0.166
+clk_fpga_3                              200            0.143              0.100
+pll_adc_clk > pll_dac_clk_1x                           2.423              0.238
+pll_adc_clk > pll_pwm_clk                              0.496              0.134
+
+Worst paths
+Setup  from i_dsp/genblk4[4].iir/b1_reg[13]_replica/C
+       to   i_dsp/genblk4[4].iir/p_bx1_reg[9]/D
+Hold   from i_dsp/genblk5[5].iq/na_sleepcycles_reg[31]/C
+       to   i_dsp/genblk5[5].iq/na_sleep_remaining_reg[31]/D
+
+Resources                              used        available           used (%)
+Slices                                 4400             4400              100.0
+LUTs                                  16066            17600               91.3
+Registers                             14347            35200               40.8
+Block RAMs                               34               60               56.7
+DSPs                                     46               80               57.5

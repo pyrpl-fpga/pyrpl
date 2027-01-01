@@ -202,7 +202,6 @@ class FabryPerotSimulator:
 
     def _setup_simulation(self):
         for iq in (self.laser, self.cavity):
-            iq.trigger_source = "immediately"
             iq.modulation_at_2f = "off"
             iq.demodulation_at_2f = "off"
         self.cavity.setup(

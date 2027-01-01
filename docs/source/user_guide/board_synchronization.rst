@@ -13,7 +13,7 @@ This was developed and tested with two boards; nothing limits it to two, as
 long as the clock and the trigger reach every board. The original description
 and the questions of users are in the GitHub discussion
 `#519 <https://github.com/pyrpl-fpga/pyrpl/discussions/519>`_. The external IQ
-trigger described there is now part of every FPGA profile: the
+trigger described there is now part of every FPGA profile except ``legacy``: the
 ``modif_fpga_pfd`` branch is no longer needed.
 
 Sharing the clock
@@ -54,17 +54,17 @@ Starting the IQ oscillators together
 
 Even with a shared clock, the phase between the IQ modules of two boards
 depends on when each of them was started. To start them on the same clock
-cycle, an IQ module can wait for a rising edge on an expansion pin:
+cycle, an IQ module can wait for a rising edge on an expansion pin. This is
+set in its channel of the trigger module, ``rp.trig.iq0`` for ``rp.iq0``:
 
-* ``iq.trigger_source = "external"`` arms the IQ module: its oscillator is
-  stopped (the IQ module outputs nothing, and its demodulated signals are
-  zero) until the pin selected by ``iq.trigger_pin`` (``"P0"`` to ``"P7"``,
-  ``"N0"`` to ``"N7"``) goes from low to high. The oscillator then starts at
-  the phase ``iq.phase`` and runs continuously.
-* ``iq.trigger_source = "immediately"`` (default) is the usual behavior: the
-  oscillator runs at once.
+* with ``rp.trig.iq0.mode = "start_on_rise"`` and ``rp.trig.iq0.source = "P0"``
+  (``"P0"`` to ``"P7"`` or ``"N0"`` to ``"N7"``), the oscillator is stopped (the IQ
+  module outputs nothing, and its demodulated signals are zero) until the pin
+  goes from low to high. It then starts at the phase ``iq.phase`` and runs
+  continuously.
+* with ``rp.trig.iq0.source = "always"`` (default), the oscillator runs at once.
 
-Both attributes are also in the IQ module widget.
+These settings are also in the table of the trigger widget.
 
 Wiring
 ------
@@ -90,9 +90,8 @@ board), set up the IQ modules to synchronize with the external trigger, here
         amplitude=0.5,
         phase=0,
         output_direct="out1",
-        trigger_source="external",
-        trigger_pin="P0",
     )
+    rp.trig.iq0.setup(source="P0", mode="start_on_rise")
 
 P0 must be an input on every board except the one that drives the line (an
 input is the default)::
@@ -113,26 +112,25 @@ To start them again, for example after a change of frequency, bring the line
 low, arm every IQ module again, and make a new rising edge::
 
     rp.hk.expansion_P0 = False   # board that drives the line
-    rp.iq0.arm_trigger()         # every synchronized IQ module, on every board
+    rp.trig.arm_all()            # every board
     rp.hk.expansion_P0 = True    # board that drives the line
 
-The scope and the ASGs of each board can trigger on the same edge
-(``trigger_source = "ext_positive_edge"``, which also uses P0), to record or
-generate signals from the start of the IQ modules.
+The scope and the ASGs of each board can start on the same edge, to record or
+generate signals from the start of the IQ modules: they have the channels
+``rp.trig.scope``, ``rp.trig.asg0`` and ``rp.trig.asg1``, with the same settings.
 
 Things to know
 --------------
 
 * **Arm while the line is low.** An IQ module that is armed while its trigger
-  pin is high starts at once.
-* **A board re-arms its synchronized IQ modules when it synchronizes its IQ
-  modules.** This happens when ``trigger_source`` or ``trigger_pin`` is
-  written, with ``iq.synchronize_iqs()`` (the "Synchronize IQs" button), and
-  with every ``iq.setup()`` of any IQ module of the board, which includes the
-  network analyzer, the spectrum analyzer and the lockbox inputs that use an
-  IQ module. The synchronized IQ modules of that board then stop until the
-  next rising edge: configure everything first, then start the IQ modules.
-* **The "Synchronize IQs" button only acts on the IQ modules of one board.**
+  pin is high waits until the pin goes low, then high again.
+* **Setting up an IQ module or an ASG arms it again.** After ``setup()``, a module
+  that was started by a trigger stops and waits for the next edge: configure
+  everything first, then start the modules. The other IQ modules of the board
+  keep running, also when the network analyzer, the spectrum analyzer or the
+  lockbox sets up its own IQ module.
+* **The "Synchronize IQs" button** (``iq.synchronize_iqs()``) only acts on the IQ
+  modules of one board whose source is ``"always"``.
 * **Change the frequencies of all the boards, then start again.** A change
   of frequency on one board changes the phase relation with the other boards
   from that moment on.

@@ -93,6 +93,9 @@ class TestValidateAndNormalize(TestPyrpl):
             mod._signal_launcher.update_attribute_by_name.disconnect(
                 check_fpga_value_equals_signal_value
             )
+        # a submodule (e.g. a channel of the trigger module) sends the signals
+        # of its own attributes: its parent sends none for it
+        attr_names = [name for name in attr_names if name not in mod._module_attributes]
         # check that enough results have been received
         assert len(attr_names) <= len(self.results), (
             f"{len(attr_names):d} attr_names > {len(self.results):d} results"

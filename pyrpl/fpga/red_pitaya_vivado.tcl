@@ -54,6 +54,10 @@ if {[file pathtype $path_sdk] eq "relative"} {
 
 file mkdir $path_out
 file mkdir $path_sdk
+# The image must never be older than the reports next to it.
+file delete $path_out/red_pitaya.bin
+
+source build_report.tcl
 
 ################################################################################
 # setup an in memory project
@@ -156,7 +160,7 @@ read_verilog                      $path_rtl/red_pitaya_iq_demodulator_block.v
 read_verilog                      $path_rtl/red_pitaya_pfd_block.v
 #read_verilog                     $path_rtl/red_pitaya_iq_hpf_block.v
 read_verilog                      $path_rtl/red_pitaya_iq_fgen_block.v
-read_verilog                      $path_rtl/red_pitaya_iq_trigger.v
+read_verilog                      $path_rtl/red_pitaya_trigger_router.v
 read_verilog                      $path_rtl/red_pitaya_iq_block.v
 read_verilog                      $path_rtl/red_pitaya_trigger_block.v
 read_verilog                      $path_rtl/red_pitaya_prng.v
@@ -273,5 +277,11 @@ write_hw_platform -include_bit -fixed -force $path_sdk/red_pitaya.xsa
 validate_hw_platform $path_sdk/red_pitaya.xsa
 
 file copy -force .gen/sources_1/bd/system/hw_handoff/system.hwh $path_sdk/red_pitaya.hwh
+
+################################################################################
+# summarize the timing margins and the resources in the profile folder
+################################################################################
+
+build_report::write $profile $path_out [file join profiles $profile build_report.txt]
 
 exit

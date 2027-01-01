@@ -4,9 +4,10 @@
  * Two-input fixed-point arithmetic block.
  *
  * Inputs and output are signed Q1.13 values. Coefficients are signed Q8.16.
- * Polynomial exponents are restricted to one or two. Ratio mode contains a
+ * Polynomial exponents are restricted to one or two. Results take five clocks
+ * to reach the output, whatever the exponents. Ratio mode contains a
  * thirteen-stage restoring divider: it accepts one sample per clock even
- * though each result takes sixteen clocks to reach the output.
+ * though each result takes seventeen clocks to reach the output.
  */
 module red_pitaya_arithmetic_block #(
    parameter SIGNAL_BITS = 14,
@@ -31,8 +32,16 @@ localparam OP_POLYNOMIAL = 2'd0;
 localparam OP_PRODUCT = 2'd1;
 localparam OP_RATIO = 2'd2;
 localparam PRODUCT_BITS = 2*SIGNAL_BITS;
-localparam COEFFICIENT_PRODUCT_BITS = SIGNAL_BITS+COEFFICIENT_BITS;
-localparam RATIO_REMAINDER_BITS = COEFFICIENT_PRODUCT_BITS;
+// The squares and products keep four bits below the LSB of the signals, for
+// large coefficients: 18 bits is the widest operand that one DSP48 multiplies
+// by a 24-bit coefficient.
+localparam EXTRA_BITS = 4;
+localparam POWER_BITS = SIGNAL_BITS+EXTRA_BITS;
+localparam POWER_SHIFT = SIGNAL_BITS-1-EXTRA_BITS;
+localparam COEFFICIENT_PRODUCT_BITS = POWER_BITS+COEFFICIENT_BITS;
+localparam SUM_BITS = COEFFICIENT_PRODUCT_BITS+1;
+localparam RATIO_PRODUCT_BITS = SIGNAL_BITS+COEFFICIENT_BITS;
+localparam RATIO_REMAINDER_BITS = RATIO_PRODUCT_BITS;
 localparam RATIO_QUOTIENT_BITS = SIGNAL_BITS-1;
 localparam RATIO_STAGES = RATIO_QUOTIENT_BITS;
 localparam [31:0] ABI_VERSION = 32'h41524901; // "ARI", register-map revision 1
@@ -119,14 +128,26 @@ wire signed [SIGNAL_BITS-1:0] delayed_b =
    (input_delay_b == 0) ? dat_b_i : delay_pipe_b[input_delay_b-1'b1];
 
 function signed [SIGNAL_BITS-1:0] saturate_signal;
-   input signed [39:0] value;
+   input signed [SUM_BITS-1:0] value;
    begin
-      if (value > 40'sd8191)
+      if (value > 8191)
          saturate_signal = 14'sh1FFF;
-      else if (value < -40'sd8192)
+      else if (value < -8192)
          saturate_signal = -14'sd8192;
       else
          saturate_signal = value[SIGNAL_BITS-1:0];
+   end
+endfunction
+
+// Rounds a square or a product to POWER_BITS. The only value out of range is
+// (-1)*(-1) = +1.
+function signed [POWER_BITS-1:0] round_power;
+   input signed [PRODUCT_BITS-1:0] value;
+   reg signed [PRODUCT_BITS-1:0] rounded;
+   begin
+      rounded = (value + $signed({1'b0, 1'b1, {POWER_SHIFT-1{1'b0}}})) >>> POWER_SHIFT;
+      round_power = (rounded[POWER_BITS:POWER_BITS-1] == 2'b01) ?
+                    {1'b0, {POWER_BITS-1{1'b1}}} : rounded[POWER_BITS-1:0];
    end
 endfunction
 
@@ -134,27 +155,28 @@ endfunction
 // coefficient multipliers keeps both DSP stages off the routing mux path.
 reg signed [SIGNAL_BITS-1:0] input_a_reg;
 reg signed [SIGNAL_BITS-1:0] input_b_reg;
+// the linear terms wait one clock, as long as the squares take
+reg signed [SIGNAL_BITS-1:0] linear_a;
+reg signed [SIGNAL_BITS-1:0] linear_b;
 reg signed [PRODUCT_BITS-1:0] square_a_product;
 reg signed [PRODUCT_BITS-1:0] square_b_product;
 reg signed [PRODUCT_BITS-1:0] input_product;
-reg signed [SIGNAL_BITS-1:0] power_a;
-reg signed [SIGNAL_BITS-1:0] power_b;
+reg signed [POWER_BITS-1:0] power_a;
+reg signed [POWER_BITS-1:0] power_b;
 reg signed [COEFFICIENT_PRODUCT_BITS-1:0] coefficient_product_a;
 reg signed [COEFFICIENT_PRODUCT_BITS-1:0] coefficient_product_b;
 reg signed [SIGNAL_BITS-1:0] short_output;
 
-wire signed [39:0] square_a_scaled = $signed(square_a_product) >>> 13;
-wire signed [39:0] square_b_scaled = $signed(square_b_product) >>> 13;
-wire signed [39:0] input_product_scaled = $signed(input_product) >>> 13;
-wire signed [39:0] coefficient_sum =
-   $signed({{40-COEFFICIENT_PRODUCT_BITS{coefficient_product_a[COEFFICIENT_PRODUCT_BITS-1]}}, coefficient_product_a}) +
-   $signed({{40-COEFFICIENT_PRODUCT_BITS{coefficient_product_b[COEFFICIENT_PRODUCT_BITS-1]}}, coefficient_product_b});
-wire signed [39:0] short_result_scaled = coefficient_sum >>> COEFFICIENT_SHIFT;
+wire signed [SUM_BITS-1:0] coefficient_sum = coefficient_product_a + coefficient_product_b;
+wire signed [SUM_BITS-1:0] short_result_scaled =
+   coefficient_sum >>> (COEFFICIENT_SHIFT+EXTRA_BITS);
 
 always @(posedge clk_i) begin
    if (!rstn_i) begin
       input_a_reg <= 0;
       input_b_reg <= 0;
+      linear_a <= 0;
+      linear_b <= 0;
       square_a_product <= 0;
       square_b_product <= 0;
       input_product <= 0;
@@ -166,6 +188,8 @@ always @(posedge clk_i) begin
    end else begin
       input_a_reg <= delayed_a;
       input_b_reg <= delayed_b;
+      linear_a <= input_a_reg;
+      linear_b <= input_b_reg;
       // Use the registered inputs here. Bypassing them would put the DSP48
       // input setup directly behind the global DSP routing selector.
       square_a_product <= $signed(input_a_reg) * $signed(input_a_reg);
@@ -173,11 +197,11 @@ always @(posedge clk_i) begin
       input_product <= $signed(input_a_reg) * $signed(input_b_reg);
 
       if (operation == OP_PRODUCT) begin
-         power_a <= saturate_signal(input_product_scaled);
+         power_a <= round_power(input_product);
          power_b <= 0;
       end else begin
-         power_a <= square_a ? saturate_signal(square_a_scaled) : input_a_reg;
-         power_b <= square_b ? saturate_signal(square_b_scaled) : input_b_reg;
+         power_a <= square_a ? round_power(square_a_product) : {linear_a, {EXTRA_BITS{1'b0}}};
+         power_b <= square_b ? round_power(square_b_product) : {linear_b, {EXTRA_BITS{1'b0}}};
       end
 
       coefficient_product_a <= $signed(power_a) * $signed(coefficient_a);
@@ -189,14 +213,14 @@ end
 // Ratio mode computes coefficient_a*input_a/input_b without prematurely
 // saturating the intermediate ratio. The coefficient product is Q*.29; the
 // divisor is shifted by three so the quotient is directly a Q1.13 signal.
-wire signed [COEFFICIENT_PRODUCT_BITS-1:0] ratio_product_wire =
+wire signed [RATIO_PRODUCT_BITS-1:0] ratio_product_wire =
    $signed(input_a_reg) * $signed(coefficient_a);
-reg signed [COEFFICIENT_PRODUCT_BITS-1:0] ratio_product;
+reg signed [RATIO_PRODUCT_BITS-1:0] ratio_product;
 reg [SIGNAL_BITS-1:0] ratio_denominator;
 reg ratio_sign;
 
-wire [COEFFICIENT_PRODUCT_BITS-1:0] ratio_product_abs =
-   ratio_product[COEFFICIENT_PRODUCT_BITS-1] ? -ratio_product : ratio_product;
+wire [RATIO_PRODUCT_BITS-1:0] ratio_product_abs =
+   ratio_product[RATIO_PRODUCT_BITS-1] ? -ratio_product : ratio_product;
 wire [SIGNAL_BITS-1:0] ratio_denominator_abs =
    input_b_reg[SIGNAL_BITS-1] ? -input_b_reg : input_b_reg;
 
@@ -232,8 +256,10 @@ always @(posedge clk_i) begin
       quotient_pipe[0] <= 0;
       ratio_sign_pipe[0] <= ratio_sign;
       ratio_small_pipe[0] <= ratio_denominator_small;
-      ratio_saturate_pipe[0] <= ratio_denominator_small |
-                                (ratio_product_abs >= ratio_saturation_limit);
+      // zero divided by a small denominator, or by zero, is zero
+      ratio_saturate_pipe[0] <= (ratio_product != 0) &&
+                                (ratio_denominator_small ||
+                                 (ratio_product_abs >= ratio_saturation_limit));
    end
 end
 
@@ -277,11 +303,10 @@ always @(posedge clk_i) begin
    end else begin
       denominator_too_small <= (operation == OP_RATIO) &&
                                ratio_small_pipe[RATIO_STAGES];
-      if (ratio_small_pipe[RATIO_STAGES] && (quotient_pipe[RATIO_STAGES] == 0) &&
-          (remainder_pipe[RATIO_STAGES] == 0))
-         ratio_output <= 0;
-      else if (ratio_saturate_pipe[RATIO_STAGES])
+      if (ratio_saturate_pipe[RATIO_STAGES])
          ratio_output <= ratio_sign_pipe[RATIO_STAGES] ? -14'sd8192 : 14'sd8191;
+      else if (ratio_small_pipe[RATIO_STAGES])
+         ratio_output <= 0;
       else if (ratio_sign_pipe[RATIO_STAGES])
          ratio_output <= -$signed({1'b0, quotient_pipe[RATIO_STAGES]});
       else

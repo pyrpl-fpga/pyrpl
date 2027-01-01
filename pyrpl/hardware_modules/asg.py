@@ -40,7 +40,7 @@ from ..attributes import (
 )
 from ..modules import HardwareModule, SignalModule
 from ..widgets.module_widgets import AsgWidget
-from .dsp import all_output_directs, dsp_addr_base
+from .dsp import all_output_directs, dsp_addr_base, trigger_channels
 
 
 class WaveformAttribute(SelectProperty):
@@ -127,6 +127,20 @@ class AsgOffsetAttribute(FloatProperty):
         return obj._offset_masked
 
 
+class AsgBurstsRegister(IntRegister):
+    """Number of bursts per trigger. The FPGA register (16 bits) holds the
+    number of repetitions of the first burst: one less."""
+
+    def __init__(self, address, **kwargs):
+        super().__init__(address=address, bits=16, min=1, max=2**16, **kwargs)
+
+    def to_python(self, obj, value):
+        return super().to_python(obj, value) + 1
+
+    def from_python(self, obj, value):
+        return super().from_python(obj, value) - 1
+
+
 # ugly workaround, but realized too late that descriptors have this limit
 def make_asg(channel=0):
     if channel == 0:
@@ -168,6 +182,10 @@ def make_asg(channel=0):
             super().__init__(parent, name=name)
             self._counter_wrap = self._default_counter_wrap
             self._writtendata = np.zeros(self.data_length)
+            sources = dict(self._trigger_sources)
+            if name in trigger_channels(self._rp.fpga_profile):
+                sources["dsp"] = 6 << self._BIT_OFFSET
+            type(self).trigger_source.change_options(self, sources)
 
         @property
         def output_directs(self):
@@ -219,7 +237,7 @@ def make_asg(channel=0):
                 ("immediately", 1 << _BIT_OFFSET),
                 ("ext_positive_edge", 2 << _BIT_OFFSET),  # DIO0_P pin
                 ("ext_negative_edge", 3 << _BIT_OFFSET),  # DIO0_P pin
-                ("ext_raw", 4 << _BIT_OFFSET),  # 4- raw DIO0_P pin
+                ("ext_raw", 4 << _BIT_OFFSET),  # 4- raw DIO0_P pin, or advanced trigger
                 ("high", 5 << _BIT_OFFSET),  # 5 - constant high
             ]
         )
@@ -230,7 +248,10 @@ def make_asg(channel=0):
             bitmask=0x0007 << _BIT_OFFSET,
             default="off",
             options=_trigger_sources,
-            doc="trigger source for triggered output",
+            doc="trigger source for triggered output. With 'dsp', the trigger module "
+            "controls the ASG: a continuous waveform runs while the channel of the ASG is "
+            "active, then ends its period; otherwise, a burst starts each time the channel "
+            "becomes active.",
             call_setup=True,
         )
 
@@ -297,14 +318,18 @@ def make_asg(channel=0):
             doc="Number of repeats of table readout. 0=infinite. 32 bits.",
         )
 
-        bursts = IntRegister(
+        bursts = AsgBurstsRegister(
             0x1C + _VALUE_OFFSET,
-            doc="Number of bursts (1 burst = 'cycles' periods of "
-            "waveform + delay_between_bursts. 0=disabled",
+            doc="Number of bursts per trigger, at least 1. A burst is made of "
+            "'cycles_per_burst' (not 0) periods of the waveform; the next one follows "
+            "after 'delay_between_bursts'. With the trigger source 'high' and at least 2 "
+            "bursts, the bursts never end.",
         )
 
         delay_between_bursts = IntRegister(
-            0x20 + _VALUE_OFFSET, doc="Delay between repetitions [us]. Granularity=1us"
+            0x20 + _VALUE_OFFSET,
+            doc="Delay between bursts [us]. Granularity=1us. With 0, the first burst never "
+            "ends on the FPGA images without the capability 'asg_advanced_trigger'.",
         )
 
         random_phase = BoolRegister(
@@ -382,6 +407,8 @@ def make_asg(channel=0):
             self._counter_wrap = self._default_counter_wrap
             self._sm_wrappointer = True
             self.waveform = self.waveform
+            if self.trigger_channel is not None:
+                self.trigger_channel.arm()  # wait for the next trigger, as the other sources
             self.sm_reset = False
             self.on = True
 
@@ -423,25 +450,54 @@ def make_asg(channel=0):
             autorearm=False,
             output_direct="out1",
         ):
+            """
+            Outputs a sine during ``duration`` after a trigger on the DIO0_P pin.
+
+            The output starts when the pin is high, and stops at the end of
+            the period in progress when ``duration`` has elapsed. Only the
+            first trigger counts, unless ``autorearm`` is True: the function
+            must then be called again. With ``invert``, the output runs
+            permanently and stops during ``duration`` after a trigger.
+
+            Parameters
+            ----------
+            frequency: frequency of the sine [Hz]
+            amplitude: amplitude of the sine [volts]
+            duration: duration of the output [s]
+            invert: stop the output after a trigger instead of starting it
+            autorearm: accept a new trigger once ``duration`` has elapsed
+            output_direct: output of the sine, see the attribute output_direct
+            """
+            if "asg_advanced_trigger" not in self._rp.fpga_profile.capabilities:
+                raise RuntimeError(
+                    f"The advanced trigger of {self.name} needs an FPGA image with the "
+                    "capability 'asg_advanced_trigger'. In the image of the profile "
+                    f"{self._rp.fpga_profile.id!r}, each ASG uses the trigger settings of the "
+                    "other one."
+                )
             self.advanced_trigger_reset = True
             self.advanced_trigger_autorearm = autorearm
             self.advanced_trigger_invert = invert
             self.advanced_trigger_delay = int(np.round(duration / 8e-9))
+            self.bursts = 1
             self.setup(
                 waveform="sin",
                 frequency=frequency,
                 amplitude=amplitude,
                 offset=0,
-                periodic=True,
-                trigger_source="advanced_trigger",
+                # with 0 (infinite), the output would not stop after duration
+                cycles_per_burst=1,
+                trigger_source="ext_raw",
                 output_direct=output_direct,
             )
             self.advanced_trigger_reset = False
 
         def disable_advanced_trigger(self):
-            self.on = False
+            """Stops the output and restores a continuous waveform."""
             self.advanced_trigger_reset = True
-            self.trigger_source = "immediately"
+            self.cycles_per_burst = 0
+            self.trigger_source = "immediately"  # turns the output on
+            self.on = False
             self.sm_reset = True
 
     return Asg

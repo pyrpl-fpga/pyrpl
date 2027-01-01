@@ -82,6 +82,9 @@ if not exist "%FPGA_BIN%" (
     exit /b 1
 )
 
+echo.
+type "%FPGA_DIR%profiles\%PROFILE%\build_report.txt"
+echo.
 echo Compilation finished: %DISPLAY_FPGA_BIN%
 echo The packaged bitstream was not replaced. Publish it explicitly after hardware tests.
 endlocal

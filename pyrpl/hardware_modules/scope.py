@@ -308,7 +308,7 @@ class Scope(HardwareModule, AcquisitionModule):
             "asg0": 8,
             "asg1": 9,
             "dsp": 10,
-        },  # dsp trig module trigger
+        },  # channel of the scope in the trigger module
         sort_by_values=True,
     )
 
@@ -321,7 +321,9 @@ class Scope(HardwareModule, AcquisitionModule):
         options=_trigger_sources.keys(),
         doc="Trigger source for the scope. Use "
         "'immediately' if no "
-        "synchronisation is required. "
+        "synchronisation is required. With 'dsp', "
+        "the trigger module controls the scope "
+        "(rp.trig.scope). "
         "Trigger_source will be ignored in "
         "rolling_mode.",
         call_setup=True,
@@ -470,10 +472,6 @@ class Scope(HardwareModule, AcquisitionModule):
     voltage_in1 = FloatRegister(0x154, bits=14, norm=2**13, doc="in1 current value [volts]")
 
     voltage_in2 = FloatRegister(0x158, bits=14, norm=2**13, doc="in2 current value [volts]")
-
-    voltage_out1 = FloatRegister(0x164, bits=14, norm=2**13, doc="out1 current value [volts]")
-
-    voltage_out2 = FloatRegister(0x168, bits=14, norm=2**13, doc="out2 current value [volts]")
 
     ch1_firstpoint = FloatRegister(0x10000, bits=14, norm=2**13, doc="1 sample of ch1 data [volts]")
 

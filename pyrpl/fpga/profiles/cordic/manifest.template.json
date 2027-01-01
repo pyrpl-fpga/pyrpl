@@ -2,7 +2,7 @@
   "id": "cordic",
   "description": "Three-IQ profile with standalone CORDIC plus integrated CORDIC phase detectors in IQ0/IQ1",
   "abi_version": 1,
-  "capabilities": ["cordic", "cordic_iq_pair", "iq_cordic", "iq_cordic_gain", "iq", "pid", "three_pids", "pwm"],
+  "capabilities": ["asg_advanced_trigger", "cordic", "cordic_iq_pair", "iq_cordic", "iq_cordic_gain", "iq", "pid", "pid_anti_windup", "three_pids", "trigger_channels", "pwm"],
   "hardware_modules": [
     "HK", "AMS", "Scope", "Sampler", "Asg0", "Asg1",
     "Pwm", "Pwm", "Cordic", "Iq", "Iq", "Iq", "Pid", "Pid", "Pid", "Trig"

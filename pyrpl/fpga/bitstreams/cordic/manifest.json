@@ -3,13 +3,16 @@
   "description": "Three-IQ profile with standalone CORDIC plus integrated CORDIC phase detectors in IQ0/IQ1",
   "abi_version": 1,
   "capabilities": [
+    "asg_advanced_trigger",
     "cordic",
     "cordic_iq_pair",
     "iq_cordic",
     "iq_cordic_gain",
     "iq",
     "pid",
+    "pid_anti_windup",
     "three_pids",
+    "trigger_channels",
     "pwm"
   ],
   "hardware_modules": [
@@ -85,7 +88,7 @@
   },
   "bitstream": {
     "filename": "red_pitaya.bin",
-    "sha256": "40149ebf2005df9273339b30c6df8b2c9374c697704a600413fe9584183713c0"
+    "sha256": "26155a8ac368bee67766a52e1bf7c8ffdcdadb473a36b8a27ce0a322b9f733aa"
   },
   "dtbo": {
     "filename": "red_pitaya.dtbo",

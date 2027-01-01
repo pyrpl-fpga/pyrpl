@@ -273,6 +273,11 @@ wire signed [IIRSIGNALBITS-1:0] p_bx0_full;
 wire signed [IIRSIGNALBITS-1:0] p_bx1_full;
 
 localparam MULTBITS = IIRSIGNALBITS + IIRBITS;
+// Half an LSB of the shifted product. The products are rounded to the nearest
+// value: rounding them down adds an offset to y at every sample, which the
+// recursion multiplies by its DC gain 1/(1-a1-a2). It is added after the
+// product registers: before them, Vivado moves these registers out of the DSPs.
+localparam signed [MULTBITS-1:0] ROUND = {{MULTBITS-1{1'b0}},1'b1} << (IIRSHIFT-1);
 
 // Register the full multiplier results before saturation. This lets Vivado use
 // the DSP output pipeline and keeps overflow reduction out of the same cycle.
@@ -288,26 +293,26 @@ reg signed [MULTBITS-1:0] p_bx1_mult_reg;
 
 red_pitaya_saturate #( .BITS_IN(MULTBITS), .SHIFT(IIRSHIFT), .BITS_OUT(IIRSIGNALBITS))
  p_ay1_module (
-  .input_i(p_ay1_mult_reg),
+  .input_i(p_ay1_mult_reg + ROUND),
   .output_o(p_ay1_full),
   .overflow (overflow_i[0])
   );
 
 red_pitaya_saturate #( .BITS_IN(MULTBITS), .SHIFT(IIRSHIFT), .BITS_OUT(IIRSIGNALBITS))
    p_ay2_module (
-    .input_i(p_ay2_mult_reg),
+    .input_i(p_ay2_mult_reg + ROUND),
     .output_o(p_ay2_full),
     .overflow (overflow_i[1])
     );
 red_pitaya_saturate #( .BITS_IN(MULTBITS), .SHIFT(IIRSHIFT), .BITS_OUT(IIRSIGNALBITS))
  p_bx0_module (
-  .input_i(p_bx0_mult_reg),
+  .input_i(p_bx0_mult_reg + ROUND),
   .output_o(p_bx0_full),
   .overflow (overflow_i[3])
    );
 red_pitaya_saturate #( .BITS_IN(MULTBITS), .SHIFT(IIRSHIFT), .BITS_OUT(IIRSIGNALBITS))
    p_bx1_module (
-    .input_i(p_bx1_mult_reg),
+    .input_i(p_bx1_mult_reg + ROUND),
     .output_o(p_bx1_full),
     .overflow (overflow_i[4])
      );

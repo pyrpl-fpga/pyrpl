@@ -30,17 +30,16 @@ def setup_na(hardware_session):
             iq._delay = iq_delay
     na.auto_bandwidth = False
     na.auto_amplitude = False
-    # Hardware tests must not inherit an externally armed IQ oscillator from
-    # a saved GUI configuration.
+    # Hardware tests must not inherit modules that wait for a trigger from a
+    # saved GUI configuration.
+    for module in [*iqs, *pids]:
+        if module.trigger_channel is not None:
+            module.trigger_channel.source = "always"
     for iq in iqs:
-        iq.trigger_source = "immediately"
         if "iq_vco" in pyrpl.rp.fpga_profile.capabilities:
             iq.vco_on = False
             iq.vco_input = "off"
             iq.vco_range = 0
-    if "pid_external_pause" in pyrpl.rp.fpga_profile.capabilities:
-        for pid in pids:
-            pid.pause_source = "off"
     # set na loglevel to DEBUG
     loglevel = na._logger.getEffectiveLevel()
     na._logger.setLevel(10)
@@ -51,7 +50,6 @@ def setup_na(hardware_session):
     na._delay = original_na_delay
     for iq, delay in zip(iqs, original_iq_delays):
         iq._delay = delay
-        iq.trigger_source = "immediately"
         if "iq_vco" in pyrpl.rp.fpga_profile.capabilities:
             iq.vco_on = False
             iq.vco_input = "off"
@@ -69,9 +67,6 @@ def setup_na(hardware_session):
         pid.inputfilter = 0
         pid.pause_gains = "off"
         pid.paused = False
-        if "pid_external_pause" in pyrpl.rp.fpga_profile.capabilities:
-            pid.pause_source = "off"
-            pid.pause_pin = "P0"
         pid.differential_mode_enabled = False
 
 
@@ -163,6 +158,34 @@ class TestPidNaIq(TestPyrpl):
                     raise AssertionError(maxerror)
         finally:
             na._iq = original_iq
+
+    @pytest.mark.parametrize("amplitude, tolerance", [(0.01, 0.004), (0.0035, 0.01)])
+    def test_na_low_amplitude(self, amplitude, tolerance):
+        """The magnitude does not depend on the amplitude, even if the latter is
+        not a whole number of LSBs: 0.01 V is 81.92 LSBs, 0.0035 V 28.67 LSBs.
+
+        The phase does, by up to 0.64 LSB / amplitude (0.4 deg at 0.01 V): the iq
+        output is rounded down, and its mean of -0.5 LSB makes the high-pass
+        filter of the input toggle by 1 LSB at the frequency of the signal."""
+        na = self.na
+        na.setup(
+            start_freq=10e3,
+            stop_freq=1e6,
+            points=11,
+            rbw=1000,
+            average_per_point=1,
+            trace_average=1,
+            input=na.iq,
+            output_direct="off",
+            acbandwidth=100,
+            logscale=True,
+        )
+        scans = []
+        for value in (0.5, amplitude):
+            na.amplitude = value
+            scans.append(np.array(na.single()))
+        reference, data = scans
+        assert np.max(np.abs(np.abs(data / reference) - 1)) < tolerance
 
     @pytest.mark.requires_fpga("pid_input_filters")
     def test_inputfilter(self):
@@ -309,6 +332,23 @@ class TestPidNaIq(TestPyrpl):
                 c.add_child(CurveDB.create(f, relerror, name="test_na_pid-failed-relerror"))
                 raise AssertionError(maxerror)
 
+    def _scan_with_integrator(self, pid, points_per_part):
+        """Network analyzer scan of a pid with an integral gain, in short parts
+        that start with ival = 0. The iq output is rounded down: its mean of
+        -0.5 LSB drives the integrator to its limit during a long scan (e.g.
+        over a slow connection). Returns the frequencies and the data."""
+        na = self.na
+        frequencies = np.array(na.frequencies)
+        scanned, data = [], []
+        # at least 2 points per part: a scan of one point is a zero-span scan
+        for part in np.array_split(frequencies, len(frequencies) // points_per_part):
+            na.setup(start_freq=part[0], stop_freq=part[-1], points=len(part))
+            pid.ival = 0
+            data.append(np.array(na.single()))
+            scanned.append(np.array(na.data_x))
+        na.setup(start_freq=frequencies[0], stop_freq=frequencies[-1], points=len(frequencies))
+        return np.concatenate(scanned), np.concatenate(data)
+
     def test_pid_na2(self):
         # setup a pid module with a bunch of different settings and measure
         # its transfer function, and compare it to the model.
@@ -343,10 +383,8 @@ class TestPidNaIq(TestPyrpl):
             pid.p = 0.025
             pid.i = 250
             pid.d = 0
-            pid.ival = 0
             pid.inputfilter = 0
-            data = na.single()
-            f = na.data_x
+            f, data = self._scan_with_integrator(pid, points_per_part=10)
             plotdata.append((f, data, f"p={pid.p:.1e}, i={pid.i:.1e}"))
             theory = pid.transfer_function(f)
             relerror = np.abs((data - theory) / theory)
@@ -633,7 +671,55 @@ class TestPidNaIq(TestPyrpl):
             # un-pause for later
             pid.paused = False
 
-    @pytest.mark.requires_fpga("pid_external_pause")
+    @pytest.mark.requires_fpga("pid_anti_windup")
+    def test_pid_anti_windup(self):
+        """The integrator stays within the output limits.
+
+        The FPGA side is also tested by fpga/run_pid_tb.bat."""
+
+        def check(pid, expected):
+            assert pid.ival == expected, pid.name
+            # the sampler has a slightly different scale (8191 counts per volt)
+            assert pid.current_output_signal == pytest.approx(expected, abs=2e-4), pid.name
+
+        for pid in self.pyrpl.pids.all_modules:
+            pid.setup(
+                input="off",
+                output_direct="off",
+                setpoint=0,
+                p=0,
+                i=0,
+                inputfilter=0,
+                max_voltage=0.5,
+                min_voltage=-0.25,
+                pause_gains="off",
+                paused=False,
+            )
+            try:
+                # a constant error signal brings the integrator to a limit
+                # within 1 ms, where it stops: not a single step beyond it
+                pid.i = 1e4
+                for setpoint, limit in ((-0.1, 0.5), (0.1, -0.25), (-0.1, 0.5)):
+                    pid.setpoint = setpoint
+                    sleep(0.01)
+                    check(pid, limit)
+                # values written beyond the limits
+                pid.i = 0
+                for value, expected in ((0.9, 0.5), (0.3, 0.3), (-4, -0.25)):
+                    pid.ival = value
+                    assert pid.ival == pytest.approx(expected, abs=1e-4), pid.name
+                # limits moved past the integrator, which does not come back
+                # when they are restored
+                pid.ival = 0.4
+                pid.max_voltage = 0.125
+                check(pid, 0.125)
+                pid.max_voltage = 0.5
+                check(pid, 0.125)
+            finally:
+                pid.setup(setpoint=0, i=0, max_voltage=1, min_voltage=-1)
+                pid.ival = 0
+
+    @pytest.mark.requires_fpga("trigger_channels")
     def test_pid_external_pause(self):
         """Hold the complete PID output low on P0 and resume it high."""
         rp = self.pyrpl.rp
@@ -672,10 +758,9 @@ class TestPidNaIq(TestPyrpl):
                 max_voltage=1,
                 pause_gains="off",
                 paused=False,
-                pause_source="external",
-                pause_pin="P0",
                 differential_mode_enabled=False,
             )
+            rp.trig.pid0.setup(source="P0", mode="while_high")
             pid.ival = 0
             sleep(0.01)
 
@@ -735,8 +820,7 @@ class TestPidNaIq(TestPyrpl):
         finally:
             scope.stop()
             scope.trigger_source = "immediately"
-            pid.pause_source = "off"
-            pid.pause_pin = "P0"
+            rp.trig.pid0.setup(source="always", mode="while_high")
             pid.p = 0
             pid.i = 0
             pid.d = 0
@@ -780,8 +864,8 @@ class TestPidNaIq(TestPyrpl):
             )
             # test_pid_paused deliberately leaves the integrator saturated.
             # The derivative response must not depend on that earlier test's
-            # hardware state, especially since changing i does not clear ival.
-            pid.ival = 0
+            # hardware state, especially since changing i does not clear ival:
+            # _scan_with_integrator does.
             assert pid.d == pytest.approx(100e3, rel=2e-4)
             assert np.sign(pid.d) == 1
             requested_cutoff = pid.derivative_filter_ratio * abs(pid.d)
@@ -795,8 +879,7 @@ class TestPidNaIq(TestPyrpl):
                 requested_cutoff, pid._frequency_correction
             )
 
-            data = na.single()
-            frequencies = na.data_x
+            frequencies, data = self._scan_with_integrator(pid, points_per_part=3)
             theory = pid.transfer_function(frequencies)
             relative_error = np.abs((data - theory) / theory)
             artifact = save_frequency_response(
@@ -1000,6 +1083,7 @@ class TestPidNaIq(TestPyrpl):
             f"Angles: {angles}"
         )
 
+    @pytest.mark.requires_fpga("trigger_channels")
     def test_iq_external_trigger(self):
         """Start an IQ and the scope from the same P0 expansion-pin edge."""
         rp = self.pyrpl.rp
@@ -1023,8 +1107,6 @@ class TestPidNaIq(TestPyrpl):
             iq.setup(
                 input="off",
                 frequency=frequency,
-                trigger_source="external",
-                trigger_pin="P0",
                 bandwidth=0,
                 gain=0,
                 amplitude=amplitude,
@@ -1032,6 +1114,7 @@ class TestPidNaIq(TestPyrpl):
                 output_direct="off",
                 output_signal="output_direct",
             )
+            rp.trig.iq0.setup(source="P0", mode="start_on_rise")
             scope.setup(
                 input1="iq0",
                 input2="off",
@@ -1060,7 +1143,7 @@ class TestPidNaIq(TestPyrpl):
             assert pretrigger.size > 0
             assert np.max(np.abs(pretrigger)) < 0.01
 
-            active_indices = np.flatnonzero(np.abs(trace) > 0.05)
+            active_indices = np.flatnonzero((np.abs(trace) > 0.05) & (times > times[0] + 1e-6))
             assert active_indices.size > 0
             first_active_time = times[active_indices[0]]
             assert abs(first_active_time) < 0.5e-6
@@ -1079,11 +1162,25 @@ class TestPidNaIq(TestPyrpl):
             residual_rms = np.sqrt(np.mean((trace[active] - fitted) ** 2))
             assert measured_amplitude == pytest.approx(iq.amplitude, rel=0.05, abs=0.01)
             assert residual_rms < 0.02
+
+            # Armed while the pin is high, the IQ must wait until the pin goes
+            # low and then high again.
+            def iq_peak():
+                # a fixed number of samples: over a slow connection, a fixed
+                # duration may give a single one, close to a zero of the sine
+                return max(abs(rp.sampler.iq0) for _ in range(20))
+
+            assert iq_peak() > 0.1
+            rp.trig.iq0.arm()
+            assert iq_peak() < 0.01
+            hk.expansion_P0 = False
+            assert iq_peak() < 0.01
+            hk.expansion_P0 = True
+            assert iq_peak() > 0.1
         finally:
             scope.stop()
             scope.trigger_source = "immediately"
             iq.amplitude = 0
-            iq.trigger_source = "immediately"
-            iq.trigger_pin = "P0"
+            rp.trig.iq0.setup(source="always", mode="while_high")
             hk.expansion_P0 = original_pin_output
             hk.expansion_P0_output = original_pin_direction

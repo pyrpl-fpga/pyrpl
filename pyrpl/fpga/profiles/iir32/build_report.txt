@@ -1,0 +1,31 @@
+Last build of the FPGA profile "iir32"
+
+Date      2026-12-30 15:47, Vivado 2024.2
+SHA-256   51e937886aefac5a2989dbbb357800c0d9723f0ad72457ce271d0785396beb6d
+Timing    all constraints are met
+
+Timing margin                    worst (ns)  violations (ns)  failing endpoints
+Setup                                 0.153            0.000          0 / 35698
+Hold                                  0.037            0.000          0 / 35698
+Pulse width                           1.000            0.000          0 / 13052
+
+Worst margin by clock                   MHz       setup (ns)          hold (ns)
+pll_adc_clk                             125            0.153              0.037
+pll_dac_clk_1x                          125            0.626              0.376
+pll_pwm_clk                             250            0.291              0.106
+clk_fpga_3                              200            0.184              0.096
+pll_adc_clk > pll_dac_clk_1x                           2.089              0.435
+pll_adc_clk > pll_pwm_clk                              0.613              0.131
+
+Worst paths
+Setup  from i_dsp/genblk4[4].iir/p_bx0_mult_reg_reg__0/CLK
+       to   i_dsp/genblk4[4].iir/p_bx0_reg[0]/D
+Hold   from i_dsp/genblk5[5].iq/iqfilter[0]/genblk2[0].lpf/y_reg[21]/C
+       to   i_dsp/genblk5[5].iq/iqfilter[0]/genblk2[0].lpf/y_reg[24]/D
+
+Resources                              used        available           used (%)
+Slices                                 4368             4400               99.3
+LUTs                                  14740            17600               83.8
+Registers                             12828            35200               36.4
+Block RAMs                               34               60               56.7
+DSPs                                     46               80               57.5

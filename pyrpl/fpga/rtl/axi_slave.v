@@ -97,7 +97,7 @@ module axi_slave #(
   output reg                axi_rvalid_o   ,  //!< AXI read response valid
   input                     axi_rready_i   ,  //!< AXI read response ready
   // RP system read/write channel
-  output     [ AXI_AW-1: 0] sys_addr_o     ,  //!< system bus read/write address.
+  output reg [ AXI_AW-1: 0] sys_addr_o     ,  //!< system bus read/write address.
   output     [ AXI_DW-1: 0] sys_wdata_o    ,  //!< system bus write data.
   output reg [ AXI_SW-1: 0] sys_sel_o      ,  //!< system bus write byte select.
   output reg                sys_wen_o      ,  //!< system bus write enable.
@@ -116,13 +116,11 @@ reg   [      6-1: 0] ack_cnt     ;
 
 reg                  rd_do       ;
 reg   [ AXI_IW-1: 0] rd_arid     ;
-reg   [ AXI_AW-1: 0] rd_araddr   ;
 reg                  rd_error    ;
 wire                 rd_errorw   ;
 
 reg                  wr_do       ;
 reg   [ AXI_IW-1: 0] wr_awid     ;
-reg   [ AXI_AW-1: 0] wr_awaddr   ;
 reg   [ AXI_IW-1: 0] wr_wid      ;
 reg   [ AXI_DW-1: 0] wr_wdata    ;
 reg                  wr_error    ;
@@ -141,9 +139,8 @@ end else begin
    else if (axi_rready_i && rd_do && ack)
       rd_do  <= 1'b0 ;
 
-   if (axi_arvalid_i && axi_arready_o) begin // latch ID and address
+   if (axi_arvalid_i && axi_arready_o) begin // latch ID
       rd_arid   <= axi_arid_i   ;
-      rd_araddr <= axi_araddr_i ;
       rd_error  <= rd_errorw    ;
    end
 end
@@ -157,9 +154,8 @@ end else begin
       wr_do  <= 1'b1 ;
    else if (axi_bready_i && wr_do && ack)
       wr_do  <= 1'b0 ;
-   if (axi_awvalid_i && axi_awready_o) begin // latch ID and address
+   if (axi_awvalid_i && axi_awready_o) begin // latch ID
       wr_awid   <= axi_awid_i   ;
-      wr_awaddr <= axi_awaddr_i ;
       wr_error  <= wr_errorw    ;
    end
    if (axi_wvalid_i && wr_do) begin // latch ID and write data
@@ -220,7 +216,15 @@ end else begin
    sys_sel_o  <= {AXI_SW{1'b1}} ;
 end
 
-assign sys_addr_o  = rd_do ? rd_araddr : wr_awaddr  ;
+// The address goes to all the modules, straight from a register: the slowest
+// paths of the FPGA start here. There is one access at a time, so that the read
+// and write addresses can share it. It keeps the last address between accesses.
+always @(posedge axi_clk_i)
+if (axi_awvalid_i && axi_awready_o)
+   sys_addr_o <= axi_awaddr_i ;
+else if (axi_arvalid_i && axi_arready_o)
+   sys_addr_o <= axi_araddr_i ;
+
 assign sys_wdata_o = wr_wdata                       ;
 
 endmodule

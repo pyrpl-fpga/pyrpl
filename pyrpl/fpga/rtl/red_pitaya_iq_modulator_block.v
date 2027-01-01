@@ -110,35 +110,33 @@ wire signed [OUTBITS+1+SINBITS-1-1:0] secondproduct2;
 assign secondproduct1 = firstproduct1_reg * sin;
 assign secondproduct2 = firstproduct2_reg * cos;
 
-// Dense profiles can register the second multiplier outputs before their
-// wide addition.  The constant generate condition removes these registers
-// entirely in profiles that retain the lower-latency datapath.
-wire signed [OUTBITS+1+SINBITS-1-1:0] secondproduct1_for_sum;
-wire signed [OUTBITS+1+SINBITS-1-1:0] secondproduct2_for_sum;
-generate if (SECONDPRODUCT_PIPELINE) begin : secondproduct_pipeline
-    reg signed [OUTBITS+1+SINBITS-1-1:0] secondproduct1_reg;
-    reg signed [OUTBITS+1+SINBITS-1-1:0] secondproduct2_reg;
-    always @(posedge clk_i) begin
-        secondproduct1_reg <= secondproduct1;
-        secondproduct2_reg <= secondproduct2;
-    end
-    assign secondproduct1_for_sum = secondproduct1_reg;
-    assign secondproduct2_for_sum = secondproduct2_reg;
-end else begin : secondproduct_direct
-    assign secondproduct1_for_sum = secondproduct1;
-    assign secondproduct2_for_sum = secondproduct2;
-end endgenerate
+// Register the products before their wide addition: these registers are inside
+// the DSP blocks. The addition and the saturation share the next cycle, unless
+// a dense profile separates them with one more register.
+reg signed [OUTBITS+1+SINBITS-1-1:0] secondproduct1_reg;
+reg signed [OUTBITS+1+SINBITS-1-1:0] secondproduct2_reg;
+always @(posedge clk_i) begin
+    secondproduct1_reg <= secondproduct1;
+    secondproduct2_reg <= secondproduct2;
+end
 
 //sum of second product has an extra bit
-reg signed [OUTBITS+1+SINBITS-1:0] secondproduct_sum;
+wire signed [OUTBITS+1+SINBITS-1:0] secondproduct_sum = secondproduct1_reg + secondproduct2_reg;
+wire signed [OUTBITS+1+SINBITS-1:0] secondproduct_sum_for_sat;
+generate if (SECONDPRODUCT_PIPELINE) begin : secondproduct_pipeline
+    reg signed [OUTBITS+1+SINBITS-1:0] secondproduct_sum_reg;
+    always @(posedge clk_i)
+        secondproduct_sum_reg <= secondproduct_sum;
+    assign secondproduct_sum_for_sat = secondproduct_sum_reg;
+end else begin : secondproduct_direct
+    assign secondproduct_sum_for_sat = secondproduct_sum;
+end endgenerate
+
+//saturation management, and buffering
 reg signed [OUTBITS-1:0] secondproduct_out;
 wire signed [OUTBITS-1:0] secondproduct_sat;
-
-//summation and saturation management, and buffering
-always @(posedge clk_i) begin
-    secondproduct_sum <= secondproduct1_for_sum + secondproduct2_for_sum;
+always @(posedge clk_i)
     secondproduct_out <= secondproduct_sat;
-end
 
 // SHIFT to compensate: sin multiplication (2**SINBITS-1 is the largest number)
 red_pitaya_saturate
@@ -148,7 +146,7 @@ red_pitaya_saturate
     )
     sumsaturation
     (
-    .input_i(secondproduct_sum),
+    .input_i(secondproduct_sum_for_sat),
     .output_o(secondproduct_sat)
     );
 

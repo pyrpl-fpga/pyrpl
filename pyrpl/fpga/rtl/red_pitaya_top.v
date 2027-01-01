@@ -427,16 +427,16 @@ IOBUF i_iobufp [8-1:0] (.O(exp_p_in), .IO(exp_p_io), .I(exp_p_out), .T(~exp_p_di
 IOBUF i_iobufn [8-1:0] (.O(exp_n_in), .IO(exp_n_io), .I(exp_n_out), .T(~exp_n_dir) );
 
 // The expansion pins are asynchronous to the ADC/DSP clock. Synchronize them
-// once here so every IQ/PID module and every FPGA profile sees the same bus.
-(* ASYNC_REG = "TRUE" *) reg [16-1:0] iq_trigger_meta;
-(* ASYNC_REG = "TRUE" *) reg [16-1:0] iq_trigger_sync;
+// once here so that all the modules see the same bus.
+(* ASYNC_REG = "TRUE" *) reg [16-1:0] expansion_meta;
+(* ASYNC_REG = "TRUE" *) reg [16-1:0] expansion_sync;
 always @(posedge adc_clk) begin
   if (!adc_rstn) begin
-    iq_trigger_meta <= 16'd0;
-    iq_trigger_sync <= 16'd0;
+    expansion_meta <= 16'd0;
+    expansion_sync <= 16'd0;
   end else begin
-    iq_trigger_meta <= {exp_n_in, exp_p_in};
-    iq_trigger_sync <= iq_trigger_meta;
+    expansion_meta <= {exp_n_in, exp_p_in};
+    expansion_sync <= expansion_meta;
   end
 end
 
@@ -447,7 +447,8 @@ wire    [  2-1:0] trig_asg_out;
 wire trig_scope_out;
 wire    [14-1: 0] to_scope_a;
 wire    [14-1: 0] to_scope_b;
-wire dsp_trigger;
+wire    [  2-1:0] asg_active;
+wire scope_active;
 
 
 red_pitaya_scope i_scope (
@@ -458,7 +459,7 @@ red_pitaya_scope i_scope (
   .adc_rstn_i      (  adc_rstn                   ),  // reset - active low
   .trig_ext_i      (  exp_p_in[0]                ),  // external trigger
   .trig_asg_i      (  trig_asg_out               ),  // ASG trigger
-  .trig_dsp_i      (  dsp_trigger                ),
+  .trig_dsp_i      (  scope_active               ),  // channel of the trigger module
   .trig_scope_o    (  trig_scope_out             ),  // scope trigger to feed other instruments
 
 
@@ -496,8 +497,9 @@ red_pitaya_asg i_asg (
   .dac_b_o         (  asg_b                      ),  // CH 2
   .dac_clk_i       (  adc_clk                    ),  // clock
   .dac_rstn_i      (  adc_rstn                   ),  // reset - active low
-  .trig_a_i        (  exp_p_in[0]                ),
-  .trig_b_i        (  exp_p_in[0]                ),
+  .trig_a_i        (  expansion_sync[0]          ),
+  .trig_b_i        (  expansion_sync[0]          ),
+  .trig_dsp_i      (  asg_active                 ),  // channels of the trigger module
   .trig_out_o      (  trig_asg_out               ),
   .trig_scope_i    (  trig_scope_out             ),
   .asg1phase_o     (  asg1phase_o                ),
@@ -536,15 +538,16 @@ red_pitaya_dsp #(
   .scope1_o        (  to_scope_a             ),
   .scope2_o        (  to_scope_b             ),
   .asg1phase_i     (  asg1phase_o            ),
-  .iq_trigger_i    (  iq_trigger_sync         ),
-  .pid_enable_i    (  iq_trigger_sync         ),
+  .expansion_i     (  expansion_sync         ),
+  .trig_asg_i      (  trig_asg_out           ),
+  .trig_scope_i    (  trig_scope_out         ),
+  .asg_active_o    (  asg_active             ),
+  .scope_active_o  (  scope_active           ),
 
   .pwm0            (  pwm_signals[0]         ),
   .pwm1            (  pwm_signals[1]         ),
   .pwm2            (  pwm_signals[2]         ),
   .pwm3            (  pwm_signals[3]         ),
-
-  .trig_o          (  dsp_trigger            ),
 
   // System bus
   .sys_addr        (  sys_addr                   ),  // address

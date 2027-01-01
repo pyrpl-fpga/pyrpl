@@ -3,11 +3,13 @@
   "description": "Timing-optimized IIR profile",
   "abi_version": 1,
   "capabilities": [
+    "asg_advanced_trigger",
     "iir",
     "iq",
     "pid",
-    "pid_external_pause",
+    "pid_anti_windup",
     "three_pids",
+    "trigger_channels",
     "pwm"
   ],
   "hardware_modules": [
@@ -77,7 +79,7 @@
   },
   "bitstream": {
     "filename": "red_pitaya.bin",
-    "sha256": "24f1a0f1a885220252704bcec3a4da3b8885804030ac545730c8e6b184589320"
+    "sha256": "48190a48564ba27f6a44cd96308d2ef1d6498c589f175032b6d38963cb646ca1"
   },
   "dtbo": {
     "filename": "red_pitaya.dtbo",

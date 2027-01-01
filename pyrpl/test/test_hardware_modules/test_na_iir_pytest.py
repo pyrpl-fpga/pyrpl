@@ -255,6 +255,8 @@ class TestIir(TestPyrpl):
         0.5,
     )
     loops = 80
+    # At 0.02 V, the filter saturates at its resonance of 47 kHz, which spoils
+    # the next points too.
     naset = dict(
         start_freq=3e3,
         stop_freq=50e3,
@@ -262,7 +264,7 @@ class TestIir(TestPyrpl):
         rbw=300,  # 1000,1000
         average_per_point=3,  # 5
         trace_average=1,
-        amplitude=0.02,
+        amplitude=0.01,
         output_direct="off",
         logscale=True,
     )

@@ -75,6 +75,7 @@ module red_pitaya_asg (
   input                 dac_rstn_i,  // DAC reset - active low
   input                 trig_a_i  ,  // starting trigger CHA
   input                 trig_b_i  ,  // starting trigger CHB
+  input      [  2-1: 0] trig_dsp_i,  // channels of the trigger module {CHB, CHA}
   output     [  2-1: 0] trig_out_o,  // notification trigger
  
   input                 trig_scope_i    ,  // trigger from the scope
@@ -163,7 +164,8 @@ red_pitaya_asg_ch  #(.RSZ (RSZ)) ch [1:0] (
   .dac_rstn_i      ({dac_rstn_i       , dac_rstn_i       }),  // dac reset - active low
   // trigger
   .trig_sw_i       ({trig_b_sw        , trig_a_sw        }),  // software trigger
-  .trig_ext_i      ({at_trig_a        , at_trig_b        }),  // advanced trigger as ext trigger - backwards-compatible with original version
+  .trig_ext_i      ({at_trig_b        , at_trig_a        }),  // advanced trigger as ext trigger - backwards-compatible with original version
+  .trig_dsp_i      (trig_dsp_i                            ),  // channel of the trigger module
   .trig_src_i      ({trig_b_src       , trig_a_src       }),  // trigger source selector
   .trig_done_o     ({trig_b_done      , trig_a_done      }),  // trigger event
   // buffer ctrl

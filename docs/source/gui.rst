@@ -144,15 +144,35 @@ The spectrum analyzer widget is represented in the image below.
 Iq Widget
 ===================
 
-The iq widget is represented in the image below. A schematic of the internal connection of the IQ-module can be 
-shown or hidden with the arrow button.
+The iq widget is represented in the image below. The "Schematic" button shows or hides the signal path of the
+IQ modules: each block is in the column of the settings that it depends on.
 
-.. image:: iq_widget.gif
+.. image:: iq_widget.png
    :width: 100%
-   :alt: scope module widget
+   :alt: iq module widget with its schematic
    :align: center
 
 .. automodule:: pyrpl.widgets.module_widgets.iq_widget
+
+
+.. _trig-widget-label:
+
+Trigger Widget
+===================
+
+The trigger widget sets up the threshold trigger and starts and stops the PIDs,
+the IQs, the ASGs and the scope, on this trigger or on others such as an expansion
+pin.
+
+.. image:: trigger_widget.png
+   :width: 100 %
+   :alt: trigger module widget
+   :align: center
+
+.. automodule:: pyrpl.widgets.module_widgets.trig_widget
+
+The widgets of the IQs and PIDs show the state of their trigger, for example
+``waiting for P0``, unless they run all the time.
 
 
 .. _lockbox-widget-label:
@@ -217,5 +237,4 @@ when the profile is loaded (see :doc:`user_guide/fpga_profiles`):
 The other widgets follow the profile too: the IQ widget shows the VCO
 settings in the ``cordic_vco`` profile, and the PID widget the derivative
 settings (``d``, ``derivative_filter_ratio``) in the ``pid_derivative`` and
-``arithmetic`` profiles and the external sample-and-hold settings
-(``pause_source``, ``pause_pin``) in the ``default`` profile.
+``arithmetic`` profiles.

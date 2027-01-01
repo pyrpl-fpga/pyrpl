@@ -40,3 +40,4 @@ from .pyrpl_config_widget import PyrplConfigWidget
 from .scope_widget import ScopeWidget
 from .signal_plotter_widget import SignalPlotterWidget
 from .spec_an_widget import SpecAnWidget
+from .trig_widget import TrigWidget
