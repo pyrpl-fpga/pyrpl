@@ -1,0 +1,570 @@
+<!doctype html>
+<html class="no-js" lang="en" data-content_root="../">
+  <head><meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="color-scheme" content="light dark"><meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="index" title="Index" href="../genindex.html"><link rel="search" title="Search" href="../search.html"><link rel="next" title="4. Basics of the PyRPL Architecture" href="../basics.html"><link rel="prev" title="FPGA profiles and hardware tests" href="fpga_profiles.html">
+        <link rel="prefetch" href="../_static/logo.png" as="image">
+
+    <link rel="shortcut icon" href="../_static/icon.ico"><!-- Generated with Sphinx 9.1.0 and Furo 2025.12.19 -->
+        <title>Read-only SCPI server - pyrpl 0.9.9.2 documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=03e43079" />
+    <link rel="stylesheet" type="text/css" href="../_static/styles/furo.css?v=7bdb33bb" />
+    <link rel="stylesheet" type="text/css" href="../_static/graphviz.css?v=4ae1632d" />
+    <link rel="stylesheet" type="text/css" href="../_static/styles/furo-extensions.css?v=8dab3a3b" />
+    
+    
+
+
+<style>
+  body {
+    --color-code-background: #eeffcc;
+  --color-code-foreground: black;
+  
+  }
+  @media not print {
+    body[data-theme="dark"] {
+      --color-code-background: #202020;
+  --color-code-foreground: #d0d0d0;
+  
+    }
+    @media (prefers-color-scheme: dark) {
+      body:not([data-theme="light"]) {
+        --color-code-background: #202020;
+  --color-code-foreground: #d0d0d0;
+  
+      }
+    }
+  }
+</style></head>
+  <body>
+    
+    <script>
+      document.body.dataset.theme = localStorage.getItem("theme") || "auto";
+    </script>
+    
+
+<svg xmlns="http://www.w3.org/2000/svg" style="display: none;">
+  <symbol id="svg-toc" viewBox="0 0 24 24">
+    <title>Contents</title>
+    <svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 1024 1024">
+      <path d="M408 442h480c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8H408c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8zm-8 204c0 4.4 3.6 8 8 8h480c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8H408c-4.4 0-8 3.6-8 8v56zm504-486H120c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8zm0 632H120c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8zM115.4 518.9L271.7 642c5.8 4.6 14.4.5 14.4-6.9V388.9c0-7.4-8.5-11.5-14.4-6.9L115.4 505.1a8.74 8.74 0 0 0 0 13.8z"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-menu" viewBox="0 0 24 24">
+    <title>Menu</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather-menu">
+      <line x1="3" y1="12" x2="21" y2="12"></line>
+      <line x1="3" y1="6" x2="21" y2="6"></line>
+      <line x1="3" y1="18" x2="21" y2="18"></line>
+    </svg>
+  </symbol>
+  <symbol id="svg-arrow-right" viewBox="0 0 24 24">
+    <title>Expand</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather-chevron-right">
+      <polyline points="9 18 15 12 9 6"></polyline>
+    </svg>
+  </symbol>
+  <symbol id="svg-sun" viewBox="0 0 24 24">
+    <title>Light mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="feather-sun">
+      <circle cx="12" cy="12" r="5"></circle>
+      <line x1="12" y1="1" x2="12" y2="3"></line>
+      <line x1="12" y1="21" x2="12" y2="23"></line>
+      <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+      <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+      <line x1="1" y1="12" x2="3" y2="12"></line>
+      <line x1="21" y1="12" x2="23" y2="12"></line>
+      <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+      <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+    </svg>
+  </symbol>
+  <symbol id="svg-moon" viewBox="0 0 24 24">
+    <title>Dark mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-moon">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454z" />
+    </svg>
+  </symbol>
+  <symbol id="svg-sun-with-moon" viewBox="0 0 24 24">
+    <title>Auto light/dark, in light mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round"
+      class="icon-custom-derived-from-feather-sun-and-tabler-moon">
+      <path style="opacity: 50%" d="M 5.411 14.504 C 5.471 14.504 5.532 14.504 5.591 14.504 C 3.639 16.319 4.383 19.569 6.931 20.352 C 7.693 20.586 8.512 20.551 9.25 20.252 C 8.023 23.207 4.056 23.725 2.11 21.184 C 0.166 18.642 1.702 14.949 4.874 14.536 C 5.051 14.512 5.231 14.5 5.411 14.5 L 5.411 14.504 Z"/>
+      <line x1="14.5" y1="3.25" x2="14.5" y2="1.25"/>
+      <line x1="14.5" y1="15.85" x2="14.5" y2="17.85"/>
+      <line x1="10.044" y1="5.094" x2="8.63" y2="3.68"/>
+      <line x1="19" y1="14.05" x2="20.414" y2="15.464"/>
+      <line x1="8.2" y1="9.55" x2="6.2" y2="9.55"/>
+      <line x1="20.8" y1="9.55" x2="22.8" y2="9.55"/>
+      <line x1="10.044" y1="14.006" x2="8.63" y2="15.42"/>
+      <line x1="19" y1="5.05" x2="20.414" y2="3.636"/>
+      <circle cx="14.5" cy="9.55" r="3.6"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-moon-with-sun" viewBox="0 0 24 24">
+    <title>Auto light/dark, in dark mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round"
+      class="icon-custom-derived-from-feather-sun-and-tabler-moon">
+      <path d="M 8.282 7.007 C 8.385 7.007 8.494 7.007 8.595 7.007 C 5.18 10.184 6.481 15.869 10.942 17.24 C 12.275 17.648 13.706 17.589 15 17.066 C 12.851 22.236 5.91 23.143 2.505 18.696 C -0.897 14.249 1.791 7.786 7.342 7.063 C 7.652 7.021 7.965 7 8.282 7 L 8.282 7.007 Z"/>
+      <line style="opacity: 50%" x1="18" y1="3.705" x2="18" y2="2.5"/>
+      <line style="opacity: 50%" x1="18" y1="11.295" x2="18" y2="12.5"/>
+      <line style="opacity: 50%" x1="15.316" y1="4.816" x2="14.464" y2="3.964"/>
+      <line style="opacity: 50%" x1="20.711" y1="10.212" x2="21.563" y2="11.063"/>
+      <line style="opacity: 50%" x1="14.205" y1="7.5" x2="13.001" y2="7.5"/>
+      <line style="opacity: 50%" x1="21.795" y1="7.5" x2="23" y2="7.5"/>
+      <line style="opacity: 50%" x1="15.316" y1="10.184" x2="14.464" y2="11.036"/>
+      <line style="opacity: 50%" x1="20.711" y1="4.789" x2="21.563" y2="3.937"/>
+      <circle style="opacity: 50%" cx="18" cy="7.5" r="2.169"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-pencil" viewBox="0 0 24 24">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-pencil-code">
+      <path d="M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4" />
+      <path d="M13.5 6.5l4 4" />
+      <path d="M20 21l2 -2l-2 -2" />
+      <path d="M17 17l-2 2l2 2" />
+    </svg>
+  </symbol>
+  <symbol id="svg-eye" viewBox="0 0 24 24">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-eye-code">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M10 12a2 2 0 1 0 4 0a2 2 0 0 0 -4 0" />
+      <path
+        d="M11.11 17.958c-3.209 -.307 -5.91 -2.293 -8.11 -5.958c2.4 -4 5.4 -6 9 -6c3.6 0 6.6 2 9 6c-.21 .352 -.427 .688 -.647 1.008" />
+      <path d="M20 21l2 -2l-2 -2" />
+      <path d="M17 17l-2 2l2 2" />
+    </svg>
+  </symbol>
+</svg>
+
+<input type="checkbox" class="sidebar-toggle" name="__navigation" id="__navigation" aria-label="Toggle site navigation sidebar">
+<input type="checkbox" class="sidebar-toggle" name="__toc" id="__toc" aria-label="Toggle table of contents sidebar">
+<label class="overlay sidebar-overlay" for="__navigation"></label>
+<label class="overlay toc-overlay" for="__toc"></label>
+
+<a class="skip-to-content muted-link" href="#furo-main-content">Skip to content</a>
+
+
+
+<div class="page">
+  <header class="mobile-header">
+    <div class="header-left">
+      <label class="nav-overlay-icon" for="__navigation">
+        <span class="icon"><svg><use href="#svg-menu"></use></svg></span>
+      </label>
+    </div>
+    <div class="header-center">
+      <a href="../index.html"><div class="brand">pyrpl 0.9.9.2 documentation</div></a>
+    </div>
+    <div class="header-right">
+      <div class="theme-toggle-container theme-toggle-header">
+        <button class="theme-toggle" aria-label="Toggle Light / Dark / Auto color theme">
+          <svg class="theme-icon-when-auto-light"><use href="#svg-sun-with-moon"></use></svg>
+          <svg class="theme-icon-when-auto-dark"><use href="#svg-moon-with-sun"></use></svg>
+          <svg class="theme-icon-when-dark"><use href="#svg-moon"></use></svg>
+          <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
+        </button>
+      </div>
+      <label class="toc-overlay-icon toc-header-icon" for="__toc">
+        <span class="icon"><svg><use href="#svg-toc"></use></svg></span>
+      </label>
+    </div>
+  </header>
+  <aside class="sidebar-drawer">
+    <div class="sidebar-container">
+      
+      <div class="sidebar-sticky"><a class="sidebar-brand" href="../index.html">
+  <div class="sidebar-logo-container">
+    <img class="sidebar-logo" src="../_static/logo.png" alt="Logo"/>
+  </div>
+  
+  <span class="sidebar-brand-text">pyrpl 0.9.9.2 documentation</span>
+  
+</a><form class="sidebar-search-container" method="get" action="../search.html" role="search">
+  <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
+  <input type="hidden" name="check_keywords" value="yes">
+  <input type="hidden" name="area" value="default">
+</form>
+<div id="searchbox"></div><div class="sidebar-scroll"><div class="sidebar-tree">
+  <ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../installation.html">1. Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../gui.html">2. GUI instruments manual</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../api.html">3. API manual</a></li>
+<li class="toctree-l1"><a class="reference internal" href="fpga_profiles.html">FPGA profiles and hardware tests</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Read-only SCPI server</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../basics.html">4. Basics of the PyRPL Architecture</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../developer_guide/index.html">5. Notes for developers</a><input aria-label="Toggle navigation of 5. Notes for developers" class="toctree-checkbox" id="toctree-checkbox-1" name="toctree-checkbox-1" role="switch" type="checkbox"/><label for="toctree-checkbox-1"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../developer_guide/contributing.html">5.1. Contributing to PyRPL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../developer_guide/fpga_compilation.html">5.2. Building the FPGA firmware</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../developer_guide/unittests.html">5.3. Unittests</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../developer_guide/codingstyle.html">5.4. Coding style guidelines</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../developer_guide/codingworkflow.html">5.5. Workflow to submit code changes</a></li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../developer_guide/api/index.html">5.6. API specifications from the moment of their development</a><input aria-label="Toggle navigation of 5.6. API specifications from the moment of their development" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3"><a class="reference internal" href="../developer_guide/api/asynchronous/index.html">5.6.1. Requirements for an asynchronous interface compatible with python 3 asyncio</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../developer_guide/api/asynchronous/benchmark.html">5.6.2. Asynchronous sleep function and benchmarks</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../developer_guide/api/spectrum.html">5.6.3. How a spectrum is computed in PyRPL</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../developer_guide/api/memory_tree.html">5.6.4. MemoryTree</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../developer_guide/api/attribute_and_module.html">5.6.5. Base classes Attributes and Module</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../developer_guide/api/select_property.html">5.6.6. Starting to rewrite SelectAttribute/Property</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../developer_guide/api/acquisition_module.html">5.6.7. AcquisitionModule</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../developer_guide/api/lockbox.html">5.6.8. Lockbox</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../developer_guide/api/data_widget.html">5.6.9. DataWidget</a></li>
+</ul>
+</li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../developer_guide/dist/index.html">5.7. Distribution of pyrpl</a><input aria-label="Toggle navigation of 5.7. Distribution of pyrpl" class="toctree-checkbox" id="toctree-checkbox-3" name="toctree-checkbox-3" role="switch" type="checkbox"/><label for="toctree-checkbox-3"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3"><a class="reference internal" href="../developer_guide/dist/autodoc.html">5.7.1. Building the documentation</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../developer_guide/dist/executable.html">5.7.2. Building standalone applications</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../developer_guide/dist/release.html">5.7.3. Preparing a release</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="../developer_guide/sdcard.html">5.8. SD card preparation</a></li>
+</ul>
+</li>
+</ul>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../gallery/index.html">Gallery of PyRPL usage examples</a></li>
+<li class="toctree-l1 current has-children"><a class="reference internal" href="index.html">User’s guide to PyRPL</a><input aria-label="Toggle navigation of User’s guide to PyRPL" checked="" class="toctree-checkbox" id="toctree-checkbox-4" name="toctree-checkbox-4" role="switch" type="checkbox"/><label for="toctree-checkbox-4"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul class="current">
+<li class="toctree-l2 has-children"><a class="reference internal" href="installation/index.html">Installation</a><input aria-label="Toggle navigation of Installation" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3"><a class="reference internal" href="installation/hardware_installation.html">Hardware installation for PyRPL</a></li>
+<li class="toctree-l3"><a class="reference internal" href="installation/pyrpl_installation.html">Installing PyRPL</a></li>
+<li class="toctree-l3"><a class="reference internal" href="installation/common_problems.html">Common installation problems</a></li>
+<li class="toctree-l3"><a class="reference internal" href="installation/user_dir.html">Directory for user data “PYRPL_USER_DIR”</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="tutorial/index.html">Quickstart Tutorial for PyRPL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="basics/index.html">Basics of PyRPL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="fpga_profiles.html">FPGA profiles and hardware tests</a></li>
+<li class="toctree-l2"><a class="reference internal" href="board_synchronization.html">Synchronizing several Red Pitaya boards</a></li>
+<li class="toctree-l2 current current-page"><a class="current reference internal" href="#">Read-only SCPI server</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../reference_guide/index.html">Reference guide to PyRPL</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_feedback.html">Feedback by PyRPL users</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../publications.html">Publications about PyRPL</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../thanks.html">Contributors</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../thanks.html#funding-and-support">Funding and support</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../thanks.html#about">About</a></li>
+</ul>
+
+</div>
+</div>
+
+      </div>
+      
+    </div>
+  </aside>
+  <div class="main">
+    <div class="content">
+      <div class="article-container">
+        <a href="#" class="back-to-top muted-link">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+            <path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8v12z"></path>
+          </svg>
+          <span>Back to top</span>
+        </a>
+        <div class="content-icon-container">
+          <div class="view-this-page">
+  <a class="muted-link" href="../_sources/user_guide/scpi_server.rst.txt" title="View this page">
+    <svg><use href="#svg-eye"></use></svg>
+    <span class="visually-hidden">View this page</span>
+  </a>
+</div>
+<div class="theme-toggle-container theme-toggle-content">
+            <button class="theme-toggle" aria-label="Toggle Light / Dark / Auto color theme">
+              <svg class="theme-icon-when-auto-light"><use href="#svg-sun-with-moon"></use></svg>
+              <svg class="theme-icon-when-auto-dark"><use href="#svg-moon-with-sun"></use></svg>
+              <svg class="theme-icon-when-dark"><use href="#svg-moon"></use></svg>
+              <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
+            </button>
+          </div>
+          <label class="toc-overlay-icon toc-content-icon" for="__toc">
+            <span class="icon"><svg><use href="#svg-toc"></use></svg></span>
+          </label>
+        </div>
+        <article role="main" id="furo-main-content">
+          <section id="read-only-scpi-server">
+<h1>Read-only SCPI server<a class="headerlink" href="#read-only-scpi-server" title="Link to this heading">¶</a></h1>
+<p>PyRPL controls the Red Pitaya through <code class="docutils literal notranslate"><span class="pre">monitor_server</span></code>, which accepts a
+single client. To let another acquisition program read the DSP signals while
+PyRPL runs the lockbox, PyRPL can start a second, read-only server on the
+board: <code class="docutils literal notranslate"><span class="pre">pyrpl_scpi_server</span></code>.</p>
+<ul class="simple">
+<li><p>It never writes to the FPGA (<code class="docutils literal notranslate"><span class="pre">/dev/mem</span></code> is mapped read-only), so it cannot
+disturb the lockbox, the scope or the PyRPL GUI.</p></li>
+<li><p>Several programs can connect at the same time. Each connection has its own
+trigger settings.</p></li>
+<li><p>It speaks SCPI-style text over TCP, by default on port 5000 like the stock
+Red Pitaya SCPI server. Any language with sockets or VISA can use it.</p></li>
+<li><p>It reads the instantaneous value of every DSP signal of the loaded FPGA
+profile (<code class="docutils literal notranslate"><span class="pre">in1</span></code>, <code class="docutils literal notranslate"><span class="pre">in2</span></code>, <code class="docutils literal notranslate"><span class="pre">out1</span></code>, <code class="docutils literal notranslate"><span class="pre">out2</span></code>, <code class="docutils literal notranslate"><span class="pre">pid0</span></code>, <code class="docutils literal notranslate"><span class="pre">iq0</span></code>, …), the
+same values as <code class="docutils literal notranslate"><span class="pre">RedPitaya.sampler</span></code>.</p></li>
+</ul>
+<div class="admonition warning">
+<p class="admonition-title">Warning</p>
+<p>Do not run the stock Red Pitaya SCPI server together with PyRPL: it
+expects the stock FPGA image and writes to registers that belong to the
+PyRPL DSP modules. PyRPL stops it when it starts <code class="docutils literal notranslate"><span class="pre">pyrpl_scpi_server</span></code>.</p>
+</div>
+<section id="starting-the-server">
+<h2>Starting the server<a class="headerlink" href="#starting-the-server" title="Link to this heading">¶</a></h2>
+<p>Enable it in the <code class="docutils literal notranslate"><span class="pre">redpitaya</span></code> section of the configuration file, or as an
+argument:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">pyrpl</span><span class="w"> </span><span class="kn">import</span> <span class="n">Pyrpl</span>
+<span class="n">p</span> <span class="o">=</span> <span class="n">Pyrpl</span><span class="p">(</span><span class="n">config</span><span class="o">=</span><span class="s2">&quot;my_lockbox&quot;</span><span class="p">,</span> <span class="n">scpi_server</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">scpi_port</span><span class="o">=</span><span class="mi">5000</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>PyRPL uploads the server, starts it in the background and leaves it running
+when PyRPL exits, so that the acquisition program keeps its connection. A new
+PyRPL session reuses the running server if its settings did not change. The
+server, and all its connections, are stopped before PyRPL reprograms the FPGA,
+because reading FPGA registers during reprogramming can freeze the board.
+PyRPL restarts it with the signal list of the new profile afterwards.</p>
+<p>To start it by hand (<code class="docutils literal notranslate"><span class="pre">ssh</span> <span class="pre">root&#64;rp-xxxxxx.local</span></code>):</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="o">/</span><span class="n">opt</span><span class="o">/</span><span class="n">pyrpl</span><span class="o">/</span><span class="n">pyrpl_scpi_server</span> <span class="o">-</span><span class="n">p</span> <span class="mi">5000</span> <span class="o">&amp;</span>
+</pre></div>
+</div>
+<p>Without <code class="docutils literal notranslate"><span class="pre">-s</span></code> the server offers the full PyRPL signal list. Stop it with
+<code class="docutils literal notranslate"><span class="pre">killall</span> <span class="pre">pyrpl_scpi_server</span></code>.</p>
+</section>
+<section id="python-client">
+<h2>Python client<a class="headerlink" href="#python-client" title="Link to this heading">¶</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">pyrpl/scpi_client.py</span></code> only depends on numpy and the standard library; it
+can be copied into a program that does not install PyRPL:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">pyrpl.scpi_client</span><span class="w"> </span><span class="kn">import</span> <span class="n">ScpiClient</span>
+
+<span class="k">with</span> <span class="n">ScpiClient</span><span class="p">(</span><span class="s2">&quot;rp-xxxxxx.local&quot;</span><span class="p">)</span> <span class="k">as</span> <span class="n">rp</span><span class="p">:</span>
+    <span class="nb">print</span><span class="p">(</span><span class="n">rp</span><span class="o">.</span><span class="n">idn</span><span class="p">,</span> <span class="n">rp</span><span class="o">.</span><span class="n">signals</span><span class="p">)</span>
+    <span class="n">in1</span><span class="p">,</span> <span class="n">pid0</span> <span class="o">=</span> <span class="n">rp</span><span class="o">.</span><span class="n">values</span><span class="p">(</span><span class="s2">&quot;in1&quot;</span><span class="p">,</span> <span class="s2">&quot;pid0&quot;</span><span class="p">)</span>            <span class="c1"># read back to back</span>
+    <span class="n">mean_std_min_max</span> <span class="o">=</span> <span class="n">rp</span><span class="o">.</span><span class="n">stats</span><span class="p">(</span><span class="mf">0.1</span><span class="p">,</span> <span class="s2">&quot;in1&quot;</span><span class="p">)</span>         <span class="c1"># 100 ms on the board</span>
+
+    <span class="c1"># 1000 points every 10 us, starting on a rising edge of DIO0_P</span>
+    <span class="n">rp</span><span class="o">.</span><span class="n">set_trigger</span><span class="p">(</span><span class="s2">&quot;DIO0_P&quot;</span><span class="p">,</span> <span class="n">edge</span><span class="o">=</span><span class="s2">&quot;rising&quot;</span><span class="p">,</span> <span class="n">timeout</span><span class="o">=</span><span class="mf">5.0</span><span class="p">,</span> <span class="n">delay</span><span class="o">=</span><span class="mf">0.0</span><span class="p">)</span>
+    <span class="n">t</span><span class="p">,</span> <span class="p">(</span><span class="n">in1</span><span class="p">,</span> <span class="n">pid0</span><span class="p">)</span> <span class="o">=</span> <span class="n">rp</span><span class="o">.</span><span class="n">acquire</span><span class="p">(</span><span class="mi">1000</span><span class="p">,</span> <span class="mf">10e-6</span><span class="p">,</span> <span class="s2">&quot;in1&quot;</span><span class="p">,</span> <span class="s2">&quot;pid0&quot;</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>With pyvisa:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">pyvisa</span>
+<span class="n">rp</span> <span class="o">=</span> <span class="n">pyvisa</span><span class="o">.</span><span class="n">ResourceManager</span><span class="p">()</span><span class="o">.</span><span class="n">open_resource</span><span class="p">(</span>
+    <span class="s2">&quot;TCPIP::rp-xxxxxx.local::5000::SOCKET&quot;</span><span class="p">,</span>
+    <span class="n">read_termination</span><span class="o">=</span><span class="s2">&quot;</span><span class="se">\r\n</span><span class="s2">&quot;</span><span class="p">,</span> <span class="n">write_termination</span><span class="o">=</span><span class="s2">&quot;</span><span class="se">\n</span><span class="s2">&quot;</span><span class="p">)</span>
+<span class="n">rp</span><span class="o">.</span><span class="n">query</span><span class="p">(</span><span class="s2">&quot;SIG:VAL? in1,pid0&quot;</span><span class="p">)</span>
+</pre></div>
+</div>
+</section>
+<section id="commands">
+<h2>Commands<a class="headerlink" href="#commands" title="Link to this heading">¶</a></h2>
+<p>Commands are case insensitive and accept the short (upper case) or long form
+of each keyword. Several commands can be sent on one line, separated by
+<code class="docutils literal notranslate"><span class="pre">;</span></code>; their answers are then separated by <code class="docutils literal notranslate"><span class="pre">;</span></code>. Answers end with <code class="docutils literal notranslate"><span class="pre">\r\n</span></code>.
+Values are in PyRPL units: a raw value of 8191 (2<sup>13</sup>-1) reads as 1.0.</p>
+<p>A query that fails answers <code class="docutils literal notranslate"><span class="pre">ERR!</span></code> so that the client stays in sync; the
+reason is returned by <code class="docutils literal notranslate"><span class="pre">SYSTem:ERRor?</span></code>.</p>
+<div class="table-wrapper colwidths-given docutils container">
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 40.0%" />
+<col style="width: 60.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Command</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">*IDN?</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">PYRPL,pyrpl_scpi_server,&lt;fpga</span> <span class="pre">profile&gt;,&lt;server</span> <span class="pre">version&gt;</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">*RST</span></code>, <code class="docutils literal notranslate"><span class="pre">*CLS</span></code></p></td>
+<td><p>reset the trigger settings and the error queue / clear the error queue</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">SYSTem:ERRor?</span></code></p></td>
+<td><p>next error, <code class="docutils literal notranslate"><span class="pre">0,&quot;No</span> <span class="pre">error&quot;</span></code> if none</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">SIGnal:LIST?</span></code></p></td>
+<td><p>signals of the loaded FPGA profile, <code class="docutils literal notranslate"><span class="pre">in1,in2,out1,...</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">SIGnal:VALue?</span> <span class="pre">&lt;sig&gt;[,&lt;sig&gt;...]</span></code></p></td>
+<td><p>current values, read back to back (about 1 µs apart)</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">SIGnal:RAW?</span> <span class="pre">&lt;sig&gt;[,&lt;sig&gt;...]</span></code></p></td>
+<td><p>current raw values, signed 14 bit integers</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">SIGnal:STATistics?</span> <span class="pre">&lt;duration&gt;,&lt;sig&gt;[,&lt;sig&gt;...]</span></code></p></td>
+<td><p>samples as fast as possible during <code class="docutils literal notranslate"><span class="pre">duration</span></code> seconds and returns
+<code class="docutils literal notranslate"><span class="pre">mean,std,min,max</span></code> for each signal</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">SIGnal:ACQuire?</span> <span class="pre">&lt;n&gt;,&lt;interval&gt;,&lt;sig&gt;[,&lt;sig&gt;...]</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">n</span></code> points, one every <code class="docutils literal notranslate"><span class="pre">interval</span></code> seconds (0: as fast as possible),
+after the trigger if one is set. Returns <code class="docutils literal notranslate"><span class="pre">n</span></code> rows
+<code class="docutils literal notranslate"><span class="pre">t,&lt;sig1&gt;,&lt;sig2&gt;,...</span></code> flattened in one line, <code class="docutils literal notranslate"><span class="pre">t</span></code> in seconds from
+the trigger edge. At most 10<sup>6</sup> values per acquisition.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">SIGnal:ACQuire:AVERage</span> <span class="pre">ON|OFF</span></code></p></td>
+<td><p>with <code class="docutils literal notranslate"><span class="pre">ON</span></code>, each point of <code class="docutils literal notranslate"><span class="pre">SIGnal:ACQuire?</span></code> is the mean of all the
+samples taken during its interval (the board samples as fast as it
+can), and <code class="docutils literal notranslate"><span class="pre">t</span></code> is the centre of the interval. The intervals follow
+each other without gap. Needs an interval &gt; 0 (default <code class="docutils literal notranslate"><span class="pre">OFF</span></code>)</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">TRIGger:SOURce</span> <span class="pre">NONE|DIO0_P...DIO7_P|DIO0_N...DIO7_N</span></code></p></td>
+<td><p>trigger of <code class="docutils literal notranslate"><span class="pre">SIGnal:ACQuire?</span></code> (default <code class="docutils literal notranslate"><span class="pre">NONE</span></code>)</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">TRIGger:EDGE</span> <span class="pre">RISing|FALLing|BOTH</span></code></p></td>
+<td><p>edge of the trigger pin (default <code class="docutils literal notranslate"><span class="pre">RISING</span></code>)</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">TRIGger:TIMeout</span> <span class="pre">&lt;s&gt;</span></code></p></td>
+<td><p>maximum wait for the edge, 0 waits forever (default 1 s). On timeout
+the acquisition answers <code class="docutils literal notranslate"><span class="pre">ERR!</span></code> with error <code class="docutils literal notranslate"><span class="pre">-200,&quot;Trigger</span> <span class="pre">timeout&quot;</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">TRIGger:DELay</span> <span class="pre">&lt;s&gt;</span></code></p></td>
+<td><p>time between the edge and the first point (default 0)</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">DIGital:PIN?</span> <span class="pre">&lt;pin&gt;</span></code>, <code class="docutils literal notranslate"><span class="pre">DIGital:PIN:DIRection?</span> <span class="pre">&lt;pin&gt;</span></code></p></td>
+<td><p>state (0/1) and direction (<code class="docutils literal notranslate"><span class="pre">IN</span></code>/<code class="docutils literal notranslate"><span class="pre">OUT</span></code>) of a digital pin, read only</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Every setting command has a query form, for example <code class="docutils literal notranslate"><span class="pre">TRIGger:SOURce?</span></code>.</p>
+<section id="timing">
+<h3>Timing<a class="headerlink" href="#timing" title="Link to this heading">¶</a></h3>
+<p>The trigger and the sampling are done in software on the ARM processor: the
+server polls the pin at a few MHz and reads the signals right after the edge.
+The latency between the edge and the first point is typically around 1 µs,
+with occasional outliers of tens of µs when Linux schedules another task.
+The <code class="docutils literal notranslate"><span class="pre">t</span></code> column reports the measured time of each point. While waiting for a
+trigger, the server keeps one CPU core busy. For hardware-timed, gap-free
+traces use the PyRPL scope instead.</p>
+</section>
+</section>
+<section id="signal-plotter">
+<h2>Signal plotter<a class="headerlink" href="#signal-plotter" title="Link to this heading">¶</a></h2>
+<p>The <code class="docutils literal notranslate"><span class="pre">SignalPlotter</span></code> software module (<code class="docutils literal notranslate"><span class="pre">p.signalplotter</span></code>, also a tab of the
+GUI) plots DSP signals over long periods through this server: any number of
+signals, one point every <code class="docutils literal notranslate"><span class="pre">interval</span></code> (100 µs to hours), each point being the
+mean over its interval (<code class="docutils literal notranslate"><span class="pre">SIGnal:ACQuire:AVERage</span> <span class="pre">ON</span></code>). It starts the server
+on the Red Pitaya when needed.</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">mode</span> <span class="pre">=</span> <span class="pre">&quot;continuous&quot;</span></code>: strip chart of the last <code class="docutils literal notranslate"><span class="pre">duration</span></code> seconds. The
+data is read in blocks of about 0.25 s, leaving a gap of about one network
+round trip (~1 ms) between blocks.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">mode</span> <span class="pre">=</span> <span class="pre">&quot;triggered&quot;</span></code>: each edge on <code class="docutils literal notranslate"><span class="pre">trigger_source</span></code> starts a block of
+<code class="docutils literal notranslate"><span class="pre">points</span></code> points (after <code class="docutils literal notranslate"><span class="pre">trigger_delay</span></code>); the last block is shown and the
+plotter re-arms for the next edge.</p></li>
+</ul>
+<p><code class="docutils literal notranslate"><span class="pre">save_curve</span></code> stores the data in PyRPL’s curve database, one curve per
+signal (the first one is the parent of the others). From Python:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">p</span><span class="o">.</span><span class="n">signalplotter</span><span class="o">.</span><span class="n">channels</span> <span class="o">=</span> <span class="p">[</span><span class="s2">&quot;in1&quot;</span><span class="p">,</span> <span class="s2">&quot;pid0&quot;</span><span class="p">,</span> <span class="s2">&quot;iq0&quot;</span><span class="p">]</span>
+<span class="n">p</span><span class="o">.</span><span class="n">signalplotter</span><span class="o">.</span><span class="n">interval</span> <span class="o">=</span> <span class="mf">0.01</span>
+<span class="n">p</span><span class="o">.</span><span class="n">signalplotter</span><span class="o">.</span><span class="n">start</span><span class="p">()</span>
+<span class="o">...</span>
+<span class="n">p</span><span class="o">.</span><span class="n">signalplotter</span><span class="o">.</span><span class="n">stop</span><span class="p">()</span>
+<span class="n">t</span><span class="p">,</span> <span class="n">pid0</span> <span class="o">=</span> <span class="n">p</span><span class="o">.</span><span class="n">signalplotter</span><span class="o">.</span><span class="n">times</span><span class="p">,</span> <span class="n">p</span><span class="o">.</span><span class="n">signalplotter</span><span class="o">.</span><span class="n">data</span><span class="p">[</span><span class="s2">&quot;pid0&quot;</span><span class="p">]</span>
+</pre></div>
+</div>
+<p>Older configuration files list the software modules to load: add
+<code class="docutils literal notranslate"><span class="pre">SignalPlotter</span></code> to the <code class="docutils literal notranslate"><span class="pre">modules</span></code> list of the <code class="docutils literal notranslate"><span class="pre">pyrpl</span></code> section to get it.
+With a simulated Red Pitaya (hostname <code class="docutils literal notranslate"><span class="pre">_FAKE_</span></code>) it plots simulated data.</p>
+</section>
+<section id="building-the-server">
+<h2>Building the server<a class="headerlink" href="#building-the-server" title="Link to this heading">¶</a></h2>
+<p>The binary <code class="docutils literal notranslate"><span class="pre">pyrpl/monitor_server/pyrpl_scpi_server</span></code> is shipped with PyRPL.
+It is linked statically, so it runs on every Red Pitaya OS version. To
+rebuild it on Windows with the ARM compiler of Vitis 2024.2, run
+<code class="docutils literal notranslate"><span class="pre">pyrpl\monitor_server\make_scpi_server.bat</span></code>; on Linux run
+<code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">pyrpl_scpi_server</span></code> in the same folder.</p>
+<p>The unit tests <code class="docutils literal notranslate"><span class="pre">pyrpl/test/test_scpi_server.py</span></code> compile the server with the
+host <code class="docutils literal notranslate"><span class="pre">gcc</span></code> and run it with <code class="docutils literal notranslate"><span class="pre">-m</span> <span class="pre">&lt;file&gt;</span></code>, which maps a regular file instead
+of <code class="docutils literal notranslate"><span class="pre">/dev/mem</span></code>. They only run on Linux or macOS.</p>
+</section>
+</section>
+
+        </article>
+      </div>
+      <footer>
+        
+        <div class="related-pages">
+          <a class="next-page" href="../basics.html">
+              <div class="page-info">
+                <div class="context">
+                  <span>Next</span>
+                </div>
+                <div class="title"><span class="section-number">4. </span>Basics of the PyRPL Architecture</div>
+              </div>
+              <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
+            </a>
+          <a class="prev-page" href="fpga_profiles.html">
+              <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
+              <div class="page-info">
+                <div class="context">
+                  <span>Previous</span>
+                </div>
+                
+                <div class="title">FPGA profiles and hardware tests</div>
+                
+              </div>
+            </a>
+        </div>
+        <div class="bottom-of-page">
+          <div class="left-details">
+            <div class="copyright">
+                Copyright &#169; 2014-2025, Leonhard Neuhaus, Samuel Deléglise, Michaël Croquette 
+            </div>
+            Made with <a href="https://www.sphinx-doc.org/">Sphinx</a> and <a class="muted-link" href="https://pradyunsg.me">@pradyunsg</a>'s
+            
+            <a href="https://github.com/pradyunsg/furo">Furo</a>
+            
+          </div>
+          <div class="right-details">
+            
+          </div>
+        </div>
+        
+      </footer>
+    </div>
+    <aside class="toc-drawer">
+      
+      
+      <div class="toc-sticky toc-scroll">
+        <div class="toc-title-container">
+          <span class="toc-title">
+            On this page
+          </span>
+        </div>
+        <div class="toc-tree-container">
+          <div class="toc-tree">
+            <ul>
+<li><a class="reference internal" href="#">Read-only SCPI server</a><ul>
+<li><a class="reference internal" href="#starting-the-server">Starting the server</a></li>
+<li><a class="reference internal" href="#python-client">Python client</a></li>
+<li><a class="reference internal" href="#commands">Commands</a><ul>
+<li><a class="reference internal" href="#timing">Timing</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#signal-plotter">Signal plotter</a></li>
+<li><a class="reference internal" href="#building-the-server">Building the server</a></li>
+</ul>
+</li>
+</ul>
+
+          </div>
+        </div>
+      </div>
+      
+      
+    </aside>
+  </div>
+</div><script src="../_static/documentation_options.js?v=a104a0f9"></script>
+    <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../_static/scripts/furo.js?v=46bd48cc"></script>
+    </body>
+</html>
