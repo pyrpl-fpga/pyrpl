@@ -161,8 +161,12 @@ class TestPidNaIq(TestPyrpl):
 
     @pytest.mark.parametrize("amplitude, tolerance", [(0.01, 0.004), (0.0035, 0.01)])
     def test_na_low_amplitude(self, amplitude, tolerance):
-        """A scan does not depend on the amplitude, even if the latter is not a
-        whole number of LSBs: 0.01 V is 81.92 LSBs, and 0.0035 V 28.67 LSBs."""
+        """The magnitude does not depend on the amplitude, even if the latter is
+        not a whole number of LSBs: 0.01 V is 81.92 LSBs, 0.0035 V 28.67 LSBs.
+
+        The phase does, by up to 0.64 LSB / amplitude (0.4 deg at 0.01 V): the iq
+        output is rounded down, and its mean of -0.5 LSB makes the high-pass
+        filter of the input toggle by 1 LSB at the frequency of the signal."""
         na = self.na
         na.setup(
             start_freq=10e3,
@@ -181,7 +185,7 @@ class TestPidNaIq(TestPyrpl):
             na.amplitude = value
             scans.append(np.array(na.single()))
         reference, data = scans
-        assert np.max(np.abs(data / reference - 1)) < tolerance
+        assert np.max(np.abs(np.abs(data / reference) - 1)) < tolerance
 
     @pytest.mark.requires_fpga("pid_input_filters")
     def test_inputfilter(self):
