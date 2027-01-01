@@ -68,8 +68,9 @@ class Arithmetic(DspModule):
     ]
     _gui_attributes = _setup_attributes
 
-    # The polynomial and product datapaths contain input/power, coefficient,
-    # and output-saturation registers. The ratio path uses an additional
+    # The polynomial and product datapaths contain input, product, power,
+    # coefficient and output registers: linear terms, squares and products have
+    # the same delay. The ratio path uses an additional
     # thirteen-stage, one-result-per-clock divider.
     _delay = 5
     _ratio_delay = 17

@@ -78,7 +78,7 @@ module red_pitaya_scope #(
    // trigger sources
    input                 trig_ext_i      ,  // external trigger
    input      [  2-1: 0] trig_asg_i      ,  // ASG trigger
-   input                 trig_dsp_i      ,  // DSP module trigger
+   input                 trig_dsp_i      ,  // channel of the trigger module
    output                trig_scope_o    ,  // copy of scope trigger
 
    // AXI0 master
@@ -331,10 +331,8 @@ always @(posedge adc_clk_i) begin
          adc_dly_cnt <= set_dly ;
 
       //trigger for fgen recording
-      if (adc_trig && adc_we)
-         triggered <= 1'b1     ; //communicate the precise moment of the trigger to the main module
-      else if ((adc_dly_do && (adc_dly_cnt == 32'b0)) || adc_rst_do || adc_arm_do) //delayed reached or reset
-         triggered <= 1'b0     ; 
+      // one cycle, for the trigger that starts the acquisition: the ASG stores its phase at that moment
+      triggered <= adc_trig && adc_we && pretrig_ok && !adc_dly_do;
 
    end
 end
@@ -604,6 +602,10 @@ wire              ext_trig_p       ;
 wire              ext_trig_n       ;
 wire              asg_trig_p       ;
 wire              asg_trig_n       ;
+reg               trig_dsp_d       ;
+
+always @(posedge adc_clk_i)
+   trig_dsp_d <= trig_dsp_i ;
 
 always @(posedge adc_clk_i)
 if (adc_rstn_i == 1'b0) begin
@@ -632,7 +634,7 @@ end else begin
        4'd7 : adc_trig <= ext_trig_n    ; // external - falling edge
        4'd8 : adc_trig <= asg_trig_p    ; // ASG - rising edge
        4'd9 : adc_trig <= asg_trig_n    ; // ASG - falling edge
-       4'd10: adc_trig <= trig_dsp_i    ; // dsp trigger input
+       4'd10: adc_trig <= trig_dsp_i && !trig_dsp_d ; // channel of the trigger module becomes active
     default : adc_trig <= 1'b0          ;
    endcase
 end
@@ -653,6 +655,23 @@ reg  [ 14-1: 0] set_a_treshm ;
 reg  [ 14-1: 0] set_a_hyst   ;
 //reg  [ 14-1: 0] set_b_hyst   ;
 
+// treshold +- hysteresis, limited to the range of the signals
+wire signed [ 15-1: 0] set_a_treshp_sum = $signed(set_a_tresh) + $signed(set_a_hyst) ;
+wire signed [ 15-1: 0] set_a_treshm_sum = $signed(set_a_tresh) - $signed(set_a_hyst) ;
+wire signed [ 14-1: 0] set_a_treshp_sat ;
+wire signed [ 14-1: 0] set_a_treshm_sat ;
+red_pitaya_saturate #(.BITS_IN(15), .BITS_OUT(14), .SHIFT(0)) i_a_treshp_sat (
+   .input_i(set_a_treshp_sum), .output_o(set_a_treshp_sat), .overflow());
+red_pitaya_saturate #(.BITS_IN(15), .BITS_OUT(14), .SHIFT(0)) i_a_treshm_sat (
+   .input_i(set_a_treshm_sum), .output_o(set_a_treshm_sat), .overflow());
+
+always @(posedge adc_clk_i) begin
+   set_a_treshp <= set_a_treshp_sat ; // positive
+   set_a_treshm <= set_a_treshm_sat ; // and negative treshold
+   //set_b_treshp <= set_b_tresh + set_b_hyst ;
+   //set_b_treshm <= set_b_tresh - set_b_hyst ;
+end
+
 always @(posedge adc_clk_i)
 if (adc_rstn_i == 1'b0) begin
    adc_scht_ap  <=  2'h0 ;
@@ -664,21 +683,17 @@ if (adc_rstn_i == 1'b0) begin
    adc_trig_bp  <=  1'b0 ;
    adc_trig_bn  <=  1'b0 ;
 end else begin
-   set_a_treshp <= set_a_tresh + set_a_hyst ; // calculate positive
-   set_a_treshm <= set_a_tresh - set_a_hyst ; // and negative treshold
-   //set_b_treshp <= set_b_tresh + set_b_hyst ;
-   //set_b_treshm <= set_b_tresh - set_b_hyst ;
-
+   // <= and >= below: a signal at the end of its range must reach a limited treshold
    if (adc_dv) begin
            if ($signed(adc_a_dat) >= $signed(set_a_tresh ))      adc_scht_ap[0] <= 1'b1 ;  // treshold reached
-      else if ($signed(adc_a_dat) <  $signed(set_a_treshm))      adc_scht_ap[0] <= 1'b0 ;  // wait until it goes under hysteresis
+      else if ($signed(adc_a_dat) <= $signed(set_a_treshm))      adc_scht_ap[0] <= 1'b0 ;  // wait until it goes under hysteresis
            if ($signed(adc_a_dat) <= $signed(set_a_tresh ))      adc_scht_an[0] <= 1'b1 ;  // treshold reached
-      else if ($signed(adc_a_dat) >  $signed(set_a_treshp))      adc_scht_an[0] <= 1'b0 ;  // wait until it goes over hysteresis
+      else if ($signed(adc_a_dat) >= $signed(set_a_treshp))      adc_scht_an[0] <= 1'b0 ;  // wait until it goes over hysteresis
 
            if ($signed(adc_b_dat) >= $signed(set_a_tresh ))      adc_scht_bp[0] <= 1'b1 ; //set_b_tresh
-      else if ($signed(adc_b_dat) <  $signed(set_a_treshm))      adc_scht_bp[0] <= 1'b0 ; //set_b_treshm
+      else if ($signed(adc_b_dat) <= $signed(set_a_treshm))      adc_scht_bp[0] <= 1'b0 ; //set_b_treshm
            if ($signed(adc_b_dat) <= $signed(set_a_tresh ))      adc_scht_bn[0] <= 1'b1 ; //set_b_tresh
-      else if ($signed(adc_b_dat) >  $signed(set_a_treshp))      adc_scht_bn[0] <= 1'b0 ; //set_b_treshp
+      else if ($signed(adc_b_dat) >= $signed(set_a_treshp))      adc_scht_bn[0] <= 1'b0 ; //set_b_treshp
    end
 
    adc_scht_ap[1] <= adc_scht_ap[0] ;

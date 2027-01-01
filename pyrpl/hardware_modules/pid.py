@@ -65,8 +65,8 @@ Control with the integral value register
     # turn on integrator to whatever negative gain
     pid.i = -10
 
-    # set integral value above the maximum positive voltage
-    pid.ival = 1.5
+    # start from the maximum output voltage
+    pid.ival = 1
 
     #take 1000 points - jitter of the ethernet delay will add a noise here but we dont care
     for n in range(1000):
@@ -84,16 +84,15 @@ Control with the integral value register
 
 Again, what do we see? We set up the pid module with a constant
 (positive) input from the ASG. We then turned on the integrator (with
-negative gain), which will inevitably lead to a slow drift of the output
-towards negative voltages (blue trace). We had set the integral value
-above the positive saturation voltage, such that it takes longer until
-it reaches the negative saturation voltage. The output of the pid module
-is bound to saturate at +- 1 Volts, which is clearly visible in the
-green trace. The value of the integral is internally represented by a 32
-bit number, so it can practically take arbitrarily large values compared
-to the 14 bit output. You can set it within the range from +4 to -4V,
-for example if you want to exloit the delay, or even if you want to
-compensate it with proportional gain.
+negative gain), which will inevitably lead to a slow drift of the
+integral value and of the output from the maximum to the minimum
+voltage, where both stop. The integral value always stays within the
+output limits ``pid.min_voltage`` and ``pid.max_voltage`` (+-1 V by
+default), also if you set it to a value beyond them. This anti-wind-up
+lets the output leave a limit as soon as the error signal changes sign.
+In the ``legacy`` FPGA profile, which has no anti-wind-up, the integral
+value can go from -4 V to +4 V, and the output only leaves a limit once
+the integral value has come back.
 
 Input filters
 ^^^^^^^^^^^^^
@@ -161,7 +160,16 @@ from .filter import FilterModule
 class IValAttribute(FloatProperty):
     """
     Attribute for integrator value
+
+    The FPGA keeps the integrator between min_voltage and max_voltage, within
+    +-1 V. Images without the capability "pid_anti_windup" let it go to +-4 V.
     """
+
+    def validate_and_normalize(self, obj, value):
+        value = super().validate_and_normalize(obj, value)
+        if "pid_anti_windup" in obj._rp.fpga_profile.capabilities:
+            value = max(min(value, 1.0), -1.0)
+        return min(value, 4 - 2**-13)  # the 16-bit register would wrap 4 V to -4 V
 
     def get_value(self, obj):
         return float(obj._to_pyint(obj._read(0x100), bitlength=16)) / 2**13
@@ -335,7 +343,8 @@ class Pid(FilterModule):
         min=-4,
         max=4,
         increment=8.0 / 2**16,
-        doc="Current value of the integrator memory (i.e. pid output voltage offset)",
+        doc="Current value of the integrator memory (i.e. pid output voltage offset). "
+        "It stays between min_voltage and max_voltage",
     )
 
     setpoint = FloatRegister(0x104, bits=14, norm=2**13, doc="pid setpoint [volts]")
@@ -465,33 +474,6 @@ class Pid(FilterModule):
         0xC,
         invert=True,
         doc="While True, the gains selected with `pause` are temporarily set to zero ",
-    )
-
-    _pause_sources = sorted_dict(off=0, external=1)
-    pause_sources = _pause_sources.keys()
-    pause_source = SelectRegister(
-        0x130,
-        options=_pause_sources,
-        default="off",
-        doc=(
-            "External sample-and-hold control. When external is selected, "
-            "the PID runs while pause_pin is high and holds its complete "
-            "state and output while the pin is low."
-        ),
-    )
-
-    _pause_pins = sorted_dict(
-        **{
-            **{f"P{index}": index for index in range(8)},
-            **{f"N{index}": index + 8 for index in range(8)},
-        }
-    )
-    pause_pins = _pause_pins.keys()
-    pause_pin = SelectRegister(
-        0x134,
-        options=_pause_pins,
-        default="P0",
-        doc="Expansion connector input used for external PID sample-and-hold.",
     )
 
     @property

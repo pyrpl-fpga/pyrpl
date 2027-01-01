@@ -1,0 +1,31 @@
+Last build of the FPGA profile "cordic_vco"
+
+Date      2026-12-30 15:28, Vivado 2024.2
+SHA-256   2416b6fffc19eaeb08e9223f86711a6c24ca97cf07f1c2f464cdb4aebd085260
+Timing    all constraints are met
+
+Timing margin                    worst (ns)  violations (ns)  failing endpoints
+Setup                                 0.013            0.000          0 / 30162
+Hold                                  0.029            0.000          0 / 30162
+Pulse width                           1.000            0.000          0 / 10739
+
+Worst margin by clock                   MHz       setup (ns)          hold (ns)
+pll_adc_clk                             125            0.013              0.029
+pll_dac_clk_1x                          125            0.572              0.160
+pll_pwm_clk                             250            0.028              0.143
+clk_fpga_3                              200            0.139              0.107
+pll_adc_clk > pll_dac_clk_1x                           2.174              0.462
+pll_adc_clk > pll_pwm_clk                              0.355              0.143
+
+Worst paths
+Setup  from i_dsp/genblk4[5].iq/output_select_reg[3]/C
+       to   i_dsp/i_cordic/q_value_reg[0][14]/D
+Hold   from i_dsp/i_cordic/cordic_stage[1].phase_reg[2][7]/C
+       to   i_dsp/i_cordic/cordic_stage[2].phase_reg[3][8]/D
+
+Resources                              used        available           used (%)
+Slices                                 4199             4400               95.4
+LUTs                                  14784            17600               84.0
+Registers                             10518            35200               29.9
+Block RAMs                               34               60               56.7
+DSPs                                     41               80               51.3

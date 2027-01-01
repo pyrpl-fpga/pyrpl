@@ -1,0 +1,31 @@
+Last build of the FPGA profile "pid_derivative"
+
+Date      2026-12-30 15:56, Vivado 2024.2
+SHA-256   6fe79f09da01e0bcef43d60bc11c2ff22604e5d84b5432190cb5038b9b22f880
+Timing    all constraints are met
+
+Timing margin                    worst (ns)  violations (ns)  failing endpoints
+Setup                                 0.102            0.000          0 / 30310
+Hold                                  0.019            0.000          0 / 30310
+Pulse width                           1.000            0.000          0 / 11092
+
+Worst margin by clock                   MHz       setup (ns)          hold (ns)
+pll_adc_clk                             125            0.243              0.019
+pll_dac_clk_1x                          125            0.604              0.170
+pll_pwm_clk                             250            0.214              0.104
+clk_fpga_3                              200            0.102              0.112
+pll_adc_clk > pll_dac_clk_1x                           1.629              0.730
+pll_adc_clk > pll_pwm_clk                              0.605              0.116
+
+Worst paths
+Setup  from i_ps/system_i/system_i/axi_protocol_converter_0/inst/gen_axilite.gen_b2s_conv.axilite_b2s/WR.b_channel_0/bid_fifo_0/cnt_read_reg[1]/C
+       to   i_ps/system_i/system_i/axi_protocol_converter_0/inst/gen_axilite.gen_b2s_conv.axilite_b2s/WR.aw_channel_0/cmd_translator_0/incr_cmd_0/axaddr_incr_reg[9]/D
+Hold   from i_scope/adc_wp_reg[3]/C
+       to   i_scope/adc_b_buf_reg_5/ADDRARDADDR[4]
+
+Resources                              used        available           used (%)
+Slices                                 4191             4400               95.3
+LUTs                                  15002            17600               85.2
+Registers                             10877            35200               30.9
+Block RAMs                               34               60               56.7
+DSPs                                     36               80               45.0

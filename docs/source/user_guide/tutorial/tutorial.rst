@@ -627,8 +627,8 @@ Control with the integral value register
     # turn on integrator to whatever negative gain
     pid.i = -10
 
-    # set integral value above the maximum positive voltage
-    pid.ival = 1.5
+    # start from the maximum output voltage
+    pid.ival = 1
 
     #take 1000 points - jitter of the ethernet delay will add a noise here but we dont care
     for n in range(1000):
@@ -645,16 +645,15 @@ Control with the integral value register
 
 Again, what do we see? We set up the pid module with a constant
 (positive) input from the ASG. We then turned on the integrator (with
-negative gain), which will inevitably lead to a slow drift of the output
-towards negative voltages (blue trace). We had set the integral value
-above the positive saturation voltage, such that it takes longer until
-it reaches the negative saturation voltage. The output of the pid module
-is bound to saturate at +- 1 Volts, which is clearly visible in the
-green trace. The value of the integral is internally represented by a 32
-bit number, so it can practically take arbitrarily large values compared
-to the 14 bit output. You can set it within the range from +4 to -4V,
-for example if you want to exloit the delay, or even if you want to
-compensate it with proportional gain.
+negative gain), which will inevitably lead to a slow drift of the
+integral value and of the output from the maximum to the minimum
+voltage, where both stop. The integral value always stays within the
+output limits ``pid.min_voltage`` and ``pid.max_voltage`` (+-1 V by
+default), also if you set it to a value beyond them. This anti-wind-up
+lets the output leave a limit as soon as the error signal changes sign.
+In the ``legacy`` FPGA profile, which has no anti-wind-up, the integral
+value can go from -4 V to +4 V, and the output only leaves a limit once
+the integral value has come back.
 
 Input filters
 ^^^^^^^^^^^^^
@@ -666,7 +665,8 @@ positive) or highpass (bandwidth negative). The way these filters were
 implemented demands that the filter bandwidths can only take values that
 scale as the powers of 2. The other profiles have no input filters, to
 make room for other modules: there, ``inputfilter`` stays an empty list,
-whatever value you set.
+whatever value you set. In ``no_iir`` and ``pid_derivative``, the filters add
+8 ns to the delay of the pid, even when they are off.
 
 .. code:: ipython3
 
@@ -710,12 +710,11 @@ frequency of the derivative, in Hz. The derivative is band-limited by a
 low-pass filter, whose cutoff frequency is ``derivative_filter_ratio``
 times ``d``.
 
-In the ``default`` profile, a pid module can be frozen by a digital
-input of the extension connector: with ``pause_source = 'external'``,
-the pid runs while the input selected by ``pause_pin`` (``P0`` to
-``P7``, ``N0`` to ``N7``) is high, and holds its state and output while
-it is low. This makes a sample-and-hold, for example to keep a lock
-while a laser is pulsed.
+An input of the extension connector can freeze a pid module: with
+``r.trig.pid0.source = 'P0'``, ``pid0`` runs while P0 is high, and holds its
+state and output while it is low (``P0`` to ``P7`` and ``N0`` to ``N7`` can be
+used, in every profile except ``legacy``). This makes a sample-and-hold, for
+example to keep a lock while a laser is pulsed.
 
 IQ module
 ~~~~~~~~~
@@ -861,7 +860,7 @@ frequency reference defined by the RedPitaya, the IQ module contains the
 frequency comparator block. This is how you set it up. You have to feed
 the output of this module through a PID block to send it to the analog
 output. As you will see, if your feedback is not already enabled when
-you turn on the module, its integrator will rapidly saturate (-585 is
+you turn on the module, its integrator will rapidly saturate (-1 is
 the maximum value here, while a value of the order of 1e-3 indicates a
 reasonable frequency lock).
 
@@ -1189,7 +1188,7 @@ integrator will naturally drift into the resonance and stay there:
         sleep(0.01)
         if pid.ival <= -1:
             print("Resonance missed. Trying again slower..")
-            pid.ival = 1.2 #overshoot a little
+            pid.ival = 1.0 # start again from the maximum
             pid.i /= 2
     print("Resonance approch successful")
 

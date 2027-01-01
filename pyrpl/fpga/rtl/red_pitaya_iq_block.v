@@ -43,7 +43,7 @@ module red_pitaya_iq_block #(
 	  parameter VCO_ENABLED = 0,   //compile the externally controlled VCO path
 	  parameter VCO_BITS = 14,     //width of the routed VCO control signal
 	  parameter CORDIC_ENABLED = 0,//replace the legacy PFD output with CORDIC phase
-	  parameter MODULATOR_PIPELINE = 0,//register second products before summing
+	  parameter MODULATOR_PIPELINE = 0,//register the sum of the second products before limiting it
 
 	  //demodulation/modulation parameters
       parameter SIGNALBITS = 14, //input signal bitwidth
@@ -60,8 +60,7 @@ module red_pitaya_iq_block #(
    // data
    input                 clk_i           ,  // clock
    input                 rstn_i          ,  // reset - active low
-   input                 sync_i          ,  // synchronization input, active high
-   input      [ 16-1: 0] external_trigger_i, // synchronized expansion connector inputs
+   input                 on_i            ,  // the oscillator runs, or waits at its start phase
    input      [ 14-1: 0] dat_i           ,  // input data
    input signed [VCO_BITS-1:0] vco_i     ,  // routed VCO control signal
    output     [ 14-1: 0] dat_o           ,  // output data
@@ -87,26 +86,6 @@ localparam QUADRATURE_HF = 4'd4;
 
 // state registers
 reg [4-1:0] output_select;
-//reg         on;  //fgen is on; allows to re-synchronize the outputs
-wire on;
-reg trigger_external;
-reg [4-1:0] trigger_pin;
-wire trigger_input = external_trigger_i[trigger_pin];
-wire trigger_config_write = wen && ((addr == 16'h154) || (addr == 16'h158));
-
-// In immediate mode, retain the original global software synchronization.
-// In external mode, hold the oscillator at its start phase until the selected
-// expansion input has a rising edge.  Writing either trigger register rearms
-// this IQ without disturbing the other IQ modules.
-red_pitaya_iq_trigger iq_trigger (
-   .clk_i           (clk_i),
-   .rstn_i          (rstn_i),
-   .sync_i          (sync_i),
-   .external_i      (trigger_input),
-   .external_mode_i (trigger_external),
-   .rearm_i         (trigger_config_write),
-   .on_o            (on)
-);
 reg sin_at_2f; //flag to enable signals at twice the fundamental frequency
 reg cos_at_2f; //flag to enable signals at twice the fundamental frequency
 reg sin_shifted_at_2f; //flag to enable signals at twice the fundamental frequency
@@ -144,7 +123,7 @@ wire       [PHASEBITS-1:0]   fgen_shift_phase =
 always @(posedge clk_i) begin
    if (rstn_i == 1'b0) begin
       //on <= 1'b1; //on by default
-      // on is replaced by sync_i
+      // on is replaced by on_i
       sin_at_2f <= 1'b0;  //off by default
       cos_at_2f <= 1'b0;  //off by default
       sin_shifted_at_2f <= 1'b0;  //off by default
@@ -161,8 +140,6 @@ always @(posedge clk_i) begin
       na_sleepcycles = 32'd0;
       pfd_on <= 1'b1;
       output_select <= QUADRATURE;
-      trigger_external <= 1'b0;
-      trigger_pin <= 4'd0;
       cordic_gain <= 3'd0;
       vco_on <= 1'b0;
       vco_gain <= {PHASEBITS{1'b0}};
@@ -181,7 +158,7 @@ always @(posedge clk_i) begin
             shift_phase_effective <= shift_phase;
       end
       if (wen) begin
-		 // on was replaced by sync_i
+		 // on was replaced by on_i
 		 // if (addr==16'h100)   {cos_shifted_at_2f,sin_shifted_at_2f,cos_at_2f,sin_at_2f,pfd_on, on}   <= wdata[6-1:0];
 		 if (addr==16'h100)   {cos_shifted_at_2f,sin_shifted_at_2f,cos_at_2f,sin_at_2f,pfd_on} <= wdata[6-1:1];
          if (addr==16'h104)   start_phase   <= wdata[PHASEBITS-1:0];
@@ -197,13 +174,11 @@ always @(posedge clk_i) begin
          if ((addr==16'h12C) && VCO_ENABLED) vco_on <= wdata[0];
          if (addr==16'h130)   na_averages <= wdata;
          if (addr==16'h134)   na_sleepcycles <= wdata;
-         if (addr==16'h154)   trigger_external <= wdata[0];
-         if (addr==16'h158)   trigger_pin <= wdata[3:0];
          if ((addr==16'h15C) && CORDIC_ENABLED) cordic_gain <= wdata[2:0];
       end
 
 	  casez (addr)
-	     16'h100 : begin ack <= wen|ren; rdata <= {{32-6{1'b0}},cos_shifted_at_2f,sin_shifted_at_2f,cos_at_2f,sin_at_2f,pfd_on,on}; end
+	     16'h100 : begin ack <= wen|ren; rdata <= {{32-6{1'b0}},cos_shifted_at_2f,sin_shifted_at_2f,cos_at_2f,sin_at_2f,pfd_on,on_i}; end
 	     16'h104 : begin ack <= wen|ren; rdata <= {{32-PHASEBITS{1'b0}},start_phase}; end
 	     16'h108 : begin ack <= wen|ren; rdata <= {{32-PHASEBITS{1'b0}},shift_phase}; end
 	     16'h10C : begin ack <= wen|ren; rdata <= {{32-4{1'b0}},output_select}; end
@@ -227,8 +202,6 @@ always @(posedge clk_i) begin
                ? {{32-SIGNALBITS{phase_detector_output[SIGNALBITS-1]}}, phase_detector_output}
                : {{32-SIGNALBITS{1'b0}}, phase_detector_output};
          end
-	     16'h154 : begin ack <= wen|ren; rdata <= {31'd0,trigger_external};end
-	     16'h158 : begin ack <= wen|ren; rdata <= {28'd0,trigger_pin};end
 	     16'h15C : begin ack <= wen|ren; rdata <= CORDIC_ENABLED ? {29'd0,cordic_gain} : 32'd0; end
 
 	     16'h200 : begin ack <= wen|ren; rdata <= LUTSZ; end
@@ -288,7 +261,7 @@ iq_fgen
    // data
   .clk_i               (  clk_i          ),  // clock
   .rstn_i              (  rstn_i         ),
-  .on                  (  on             ),
+  .on                  (  on_i           ),
   .sin_at_2f           (  sin_at_2f      ),
   .cos_at_2f           (  cos_at_2f      ),
   .sin_shifted_at_2f   (  sin_shifted_at_2f ),

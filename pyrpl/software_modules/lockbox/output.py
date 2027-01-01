@@ -354,8 +354,6 @@ class OutputSignal(Signal):
         pid.paused = False
         pid.pause_gains = "off"
         pid.differential_mode_enabled = False
-        if "pid_external_pause" in self.pyrpl.rp.fpga_profile.capabilities:
-            pid.pause_source = "off"
         self._setup_pid_output()
         self.lockbox._refresh_references(f"{self.lockbox.name}.outputs.{self.name}")
 
@@ -370,11 +368,21 @@ class OutputSignal(Signal):
         pid = getattr(self, "_pid", None)
         if pid is None:
             return False  # an output that was never used drives nothing
-        ival, max, min = pid.ival, self.max_voltage, self.min_voltage
+        # criterion for saturation: the integrator is at a limit (or beyond
+        # it, with an FPGA image without anti-wind-up), and the output too.
+        # The tolerance covers the resolution (a limit of 1 V reads 0.9999 V)
+        # and the noise, which moves the integrator slightly off its limit.
+        tolerance = 1e-3
+        high = self.max_voltage - tolerance
+        low = self.min_voltage + tolerance
+        ival = pid.ival
+        if low < ival < high:
+            return False
         sample = getattr(self.pyrpl.rp.sampler, pid.name)
-        # criterion for saturation: integrator value saturated
-        # and current value (including pid) as well
-        return bool((ival > max or ival < min) and (sample > max or sample < min))
+        at_limit = (ival >= high and sample >= high) or (ival <= low and sample <= low)
+        # an output at rest may well be at a limit, e.g. at 0 V with a range
+        # from 0 to 1 V: only an integrator that is switched on can saturate
+        return bool(at_limit and pid.i != 0)
 
     def _setup_pid_output(self):
         self.pid.max_voltage = self.max_voltage

@@ -47,7 +47,7 @@ module red_pitaya_lpf_block
 (
     input clk_i,
     input rstn_i  ,
-    input [SHIFTBITS:0] shift, 
+    input [SHIFTBITS-1:0] shift, 
     input filter_on,
     input highpass,
     input signed  [SIGNALBITS-1:0] signal_i,
@@ -111,6 +111,33 @@ always @(posedge clk_i) begin
     end
 end
   
-assign signal_o = (filter_on == 1'b0) ? signal_i : ( (highpass==1'b0) ? y_out : delta);
+// The difference of two signals needs one more bit than the signals: the
+// high-pass output is limited to their range. The selection is common to all
+// output bits (keep): otherwise, the no_iir profile is 2 ns too slow.
+localparam BYPASS   = 3'd0;
+localparam LOWPASS  = 3'd1;
+localparam HIGHPASS = 3'd2;
+localparam MAXIMUM  = 3'd3;
+localparam MINIMUM  = 3'd4;
+
+(* keep = "true" *) wire [3-1:0] output_select;
+reg signed [SIGNALBITS-1:0] output_signal;
+
+assign output_select = (filter_on == 1'b0) ? BYPASS :
+                       (highpass == 1'b0) ? LOWPASS :
+                       (delta[SIGNALBITS] == delta[SIGNALBITS-1]) ? HIGHPASS :
+                       (delta[SIGNALBITS] == 1'b0) ? MAXIMUM : MINIMUM;
+
+always @(*) begin
+    case (output_select)
+        LOWPASS:  output_signal = y_out;
+        HIGHPASS: output_signal = delta[SIGNALBITS-1:0];
+        MAXIMUM:  output_signal = {1'b0, {SIGNALBITS-1{1'b1}}};
+        MINIMUM:  output_signal = {1'b1, {SIGNALBITS-1{1'b0}}};
+        default:  output_signal = signal_i;
+    endcase
+end
+
+assign signal_o = output_signal;
 
 endmodule

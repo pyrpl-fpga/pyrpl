@@ -28,8 +28,10 @@ Compiling the FPGA code
 
 - The compilation takes between 10 and 30 minutes, depending on your
   computer. The results are written to ``build/<profile>``; a build never
-  overwrites the tested images in ``bitstreams``. Check the timing report:
-  all timing constraints must be met.
+  overwrites the tested images in ``bitstreams``.
+- Read ``profiles/<profile>/build_report.txt``, which every build rewrites: it
+  gives the timing margins and the FPGA resources used. All timing constraints
+  must be met. The full Vivado reports are in ``build/<profile>``.
 
 
 Using the new image
@@ -41,6 +43,7 @@ Stage the new image, so that PyRPL can load it with
     python publish_fpga_profile.py cordic
 
 This copies the image and its device-tree overlay to
-``bitstreams/<profile>``, with their checksums and the profile manifest. Use
+``bitstreams/<profile>``, with their checksums and the profile manifest. An
+image that does not meet its timing constraints is refused. Use
 ``--force`` only to replace an image already staged on purpose. Run the
 hardware tests on the new image (see :doc:`unittests`) before committing it.

@@ -40,6 +40,25 @@ DSP_INPUTS = OrderedDict(
     ]
 )
 
+# channels of the trigger module, with their number in the FPGA: that of the DSP
+# module, then the scope
+TRIGGER_CHANNELS = {
+    **{
+        name: DSP_INPUTS[name]
+        for name in ("iq0", "iq1", "iq2", "pid0", "pid1", "pid2", "asg0", "asg1")
+    },
+    "scope": 10,
+}
+
+
+def trigger_channels(fpga_profile):
+    """Names and numbers of the trigger channels in an FPGA profile. Images
+    without the capability "trigger_channels" have none."""
+    if fpga_profile is None or "trigger_channels" not in fpga_profile.capabilities:
+        return {}
+    available = {"scope", *fpga_profile.hardware["dsp_inputs"]}
+    return {name: number for name, number in TRIGGER_CHANNELS.items() if name in available}
+
 
 def all_inputs_keys(instance):
     """collects all available logical inputs, composed of all
@@ -228,6 +247,16 @@ class DspModule(HardwareModule, SignalModule):
 
     _delay = 0  # delay of the module from input to output_signal (in cycles)
 
+    def _ownership_changed(self, old, new):
+        """A module that is reserved, e.g. by the lockbox, does not wait for
+        the trigger of the user. Its channel gets its settings back when the
+        module is freed."""
+        channel = self.trigger_channel
+        if channel is not None:
+            channel.owner = new
+            if new is not None:
+                channel.source = "always"
+
     @property
     def inputs(self):
         self._logger.warning(
@@ -283,7 +312,8 @@ class DspModule(HardwareModule, SignalModule):
         """
         synchronizes the given list of modules.
 
-        If an empty list is given (default), all modules are syncronized.
+        If an empty list is given (default), all modules are syncronized. The
+        modules that wait for a trigger or were started by one are not affected.
         """
         # store current value
         if modules is None:

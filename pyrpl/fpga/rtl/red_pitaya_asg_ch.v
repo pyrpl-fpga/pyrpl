@@ -45,6 +45,7 @@ module red_pitaya_asg_ch #(
    // trigger
    input                 trig_sw_i       ,  //!< software trigger
    input                 trig_ext_i      ,  //!< external trigger
+   input                 trig_dsp_i      ,  //!< channel of the trigger module: active or not
    input      [  3-1: 0] trig_src_i      ,  //!< trigger source selector
    output                trig_done_o     ,  //!< trigger event
    
@@ -137,7 +138,25 @@ reg  [   8-1: 0] dly_tick     ;
 reg              dac_do       ;
 reg              dac_rep      ;
 wire             dac_trig     ;
+wire             repeating    ;
 reg              dac_trigr    ;
+
+// Trigger module (source 6): a continuous waveform (set_ncyc_i = 0) runs while
+// the channel is active, then ends its period. Otherwise, a burst (with its
+// repetitions) starts each time the channel becomes active.
+reg              trig_dsp_d   ;
+reg              gated        ;
+
+always @(posedge dac_clk_i) begin
+   if (dac_rstn_i == 1'b0) begin
+      trig_dsp_d <= 1'b0 ;
+      gated      <= 1'b0 ;
+   end
+   else begin
+      trig_dsp_d <= trig_dsp_i ;
+      gated      <= (trig_src_i == 3'd6) && (set_ncyc_i == {CYCLE_BITS{1'b0}}) ;
+   end
+end
 
 // state machine
 always @(posedge dac_clk_i) begin
@@ -167,7 +186,7 @@ always @(posedge dac_clk_i) begin
 
       // repetitions counter
       if (trig_in && !dac_do)
-         rep_cnt <= set_rnum_i ;
+         rep_cnt <= gated ? 16'h0 : set_rnum_i ;
       else if (!set_rgate_i && (|rep_cnt && dac_rep && (dac_trig && !dac_do)))
          rep_cnt <= rep_cnt - 16'h1 ;
       else if (set_rgate_i && ((!trig_ext_i && trig_src_i==3'd2) || (trig_ext_i && trig_src_i==3'd3)))
@@ -188,6 +207,7 @@ always @(posedge dac_clk_i) begin
           3'd3 : trig_in <= ext_trig_n  ; // external negative edge
           3'd4 : trig_in <= trig_ext_i  ; // unprocessed ext trigger
           3'd5 : trig_in <= 1'b1  ;       // always high
+          3'd6 : trig_in <= trig_dsp_i && (gated || !trig_dsp_d) ; // trigger module
 
        default : trig_in <= 1'b0        ;
       endcase
@@ -195,7 +215,7 @@ always @(posedge dac_clk_i) begin
       // in cycle mode
       if (dac_trig && !set_rst_i)
          dac_do <= 1'b1 ;
-      else if (set_rst_i || ((cyc_cnt==32'h1) && ~dac_npnt_sub_neg) )
+      else if (set_rst_i || (((cyc_cnt==32'h1) || gated) && ~dac_npnt_sub_neg) )
          dac_do <= 1'b0 ;
 
       // in repetition mode
@@ -206,7 +226,12 @@ always @(posedge dac_clk_i) begin
    end
 end
 
-assign dac_trig = (!dac_rep && trig_in) || (dac_rep && |rep_cnt && (dly_cnt == 32'h0)) ;
+// While repetitions are left, each one starts after the end of the previous
+// burst and the delay (dly_cnt can be 0 during a burst: the delay may be 0).
+// Otherwise trig_in starts a burst, or prolongs it: a trigger that stays high
+// lets the waveform continue without interruption between the periods.
+assign repeating = dac_rep && |rep_cnt ;
+assign dac_trig  = repeating ? (!dac_do && (dly_cnt == 32'h0)) : trig_in ;
 
 assign dac_npnt_sub = dac_npnt - {1'b0,set_size_i} - 1;
 assign dac_npnt_sub_neg = dac_npnt_sub[RSZ+16];

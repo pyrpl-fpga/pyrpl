@@ -56,10 +56,69 @@ def test_arithmetic_dc_operations(hardware_session):
         source_b.offset = 0
         assert measured_output() > 0.99
         assert arithmetic.denominator_too_small
+        source_a.offset = 0  # only a nonzero result saturates
+        assert measured_output() == 0
     finally:
         arithmetic.setup_attributes = original_arithmetic
         source_a.setup_attributes = original_a
         source_b.setup_attributes = original_b
+
+
+@pytest.mark.requires_fpga("arithmetic")
+def test_arithmetic_terms_are_aligned(hardware_session):
+    """The linear and quadratic terms come from the same sample.
+
+    x - 2*x**2 is zero for x = 0 and x = 1/2, hence at all times with a square
+    wave between these values: a term late by one cycle gives a pulse of 0.5 V
+    at each edge.
+    """
+    rp = hardware_session.rp
+    if isinstance(rp.client, DummyClient):
+        pytest.skip("requires real FPGA signal processing")
+
+    arithmetic = rp.arithmetic
+    source = rp.asg0
+    scope = rp.scope
+    modules = (arithmetic, source, scope)
+    original = [module.setup_attributes.copy() for module in modules]
+    try:
+        source.setup(
+            waveform="square",
+            frequency=1e6,
+            amplitude=0.25,
+            offset=0.25,
+            output_direct="off",
+            trigger_source="immediately",
+        )
+        arithmetic.setup(
+            operation="polynomial",
+            input="asg0",
+            input_b="asg0",
+            coefficient_a=1,
+            exponent_a=1,
+            coefficient_b=-2,
+            exponent_b=2,
+            input_delay_a=0,
+            input_delay_b=0,
+            output_direct="off",
+        )
+        scope.setup(
+            input1="asg0",
+            input2="arithmetic",
+            duration=scope.durations[0],  # every sample
+            trigger_source="immediately",
+            trace_average=1,
+            average=False,
+        )
+        x, result = scope.single(timeout=4)
+        assert np.min(x) == pytest.approx(0, abs=1e-3)
+        assert np.max(x) == pytest.approx(0.5, abs=1e-3)
+        assert np.count_nonzero(np.abs(np.diff(x)) > 0.4) > 100  # edges
+        assert np.max(np.abs(result)) < 2e-3
+    finally:
+        scope.stop()
+        for module, attributes in reversed(list(zip(modules, original))):
+            module.setup_attributes = attributes
 
 
 @pytest.mark.requires_fpga("arithmetic")

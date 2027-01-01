@@ -4,11 +4,12 @@ import logging
 import os
 import socket
 from collections import namedtuple
+from dataclasses import replace
 from shutil import copyfile
 
 import pytest
 
-from .. import Pyrpl, RedPitaya, global_config
+from .. import Pyrpl, RedPitaya, global_config, redpitaya
 from ..async_utils import sleep
 from ..directories import default_config_dir, user_config_dir
 from ..pyrpl_utils import time
@@ -174,6 +175,38 @@ def _apply_keepalive(rp_object):
         logger.warning(f"Error setting Socket KeepAlive: {e}")
 
     # ---------------------------------------------------------
+
+
+@pytest.fixture
+def start_simulation(monkeypatch, tmp_path):
+    """
+    Function that starts a Pyrpl without GUI, on a simulated Red Pitaya of its
+    own, with a config file of its own: starting it again restores the settings.
+    Its keyword arguments add (True) or remove (False) capabilities of the FPGA
+    image, e.g. for images that are not published yet.
+    """
+    get_fpga_profile = redpitaya.get_fpga_profile
+    client = redpitaya.redpitaya_client.DummyClient
+    config = tmp_path / "simulation.yml"
+    config.touch()  # otherwise, a file of this name in the PyRPL folder is used
+    started = []
+
+    def start(profile="default", **capabilities):
+        def with_capabilities(*args):
+            result = get_fpga_profile(*args)
+            added = {name for name, available in capabilities.items() if available}
+            return replace(result, capabilities=result.capabilities - capabilities.keys() | added)
+
+        monkeypatch.setattr(redpitaya, "get_fpga_profile", with_capabilities)
+        # the memory of the simulated board belongs to its class
+        monkeypatch.setattr(client, "fpgamemory", client.fpgadict({str(0x40100014): 1}))
+        pyrpl = Pyrpl(config=str(config), hostname="_FAKE_", fpga_profile=profile, gui=False)
+        started.append(pyrpl)
+        return pyrpl
+
+    yield start
+    for pyrpl in started:
+        pyrpl._clear()
 
 
 @pytest.fixture(scope="session")

@@ -3,9 +3,12 @@
   "description": "Pipelined 32-bit/14-stage IIR profile with two PIDs and three IQs",
   "abi_version": 1,
   "capabilities": [
+    "asg_advanced_trigger",
     "iir",
     "iq",
     "pid",
+    "pid_anti_windup",
+    "trigger_channels",
     "pwm"
   ],
   "hardware_modules": [
@@ -73,7 +76,7 @@
   },
   "bitstream": {
     "filename": "red_pitaya.bin",
-    "sha256": "64a4928b675a7d9c59b3ba1b373964744726fec292ca66526d143e605a4f02bf"
+    "sha256": "51e937886aefac5a2989dbbb357800c0d9723f0ad72457ce271d0785396beb6d"
   },
   "dtbo": {
     "filename": "red_pitaya.dtbo",

@@ -3,11 +3,14 @@
   "description": "Experimental full-featured PID profile with input filters and band-limited derivatives",
   "abi_version": 1,
   "capabilities": [
+    "asg_advanced_trigger",
     "iq",
     "pid",
+    "pid_anti_windup",
     "pid_derivative",
     "pid_input_filters",
     "three_pids",
+    "trigger_channels",
     "pwm"
   ],
   "hardware_modules": [
@@ -69,7 +72,7 @@
   },
   "bitstream": {
     "filename": "red_pitaya.bin",
-    "sha256": "f857d911f179fec8b66a57a45acb5724982befa45bd9b84ce464b6e825f78078"
+    "sha256": "6fe79f09da01e0bcef43d60bc11c2ff22604e5d84b5432190cb5038b9b22f880"
   },
   "dtbo": {
     "filename": "red_pitaya.dtbo",

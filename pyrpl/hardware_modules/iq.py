@@ -156,14 +156,19 @@ with the network analyzer:
 External oscillator synchronization
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-The IQ local oscillator normally starts immediately and remains compatible
-with :meth:`synchronize_iqs`. To start IQ oscillators on several boards from
-the same signal, select ``trigger_source='external'`` and an expansion pin
-from ``P0`` through ``P7`` or ``N0`` through ``N7``. The oscillator waits at
-its configured start phase until the selected input has a rising edge, then
-runs continuously. Calling :meth:`arm_trigger` makes it wait for another
-rising edge. The selected Housekeeping expansion pin must be configured as an
-input (its reset default).
+The IQ local oscillator normally runs all the time, and :meth:`synchronize_iqs`
+restarts those of one board together. To start oscillators on several boards
+from the same signal, select an expansion pin, ``P0`` to ``P7`` or ``N0`` to
+``N7``, in the channel of the IQ module in the trigger module::
+
+    r.trig.iq0.mode = "start_on_rise"
+    r.trig.iq0.source = "P0"
+
+The oscillator then waits at its configured start phase until the pin has a
+rising edge, and runs continuously. ``r.trig.iq0.arm()`` makes it wait for
+another rising edge: if the pin is already high, it must first go low. The pin
+must be configured as an input in the Housekeeping module (its reset default).
+See :mod:`~pyrpl.hardware_modules.trig` for the other sources and modes.
 
 The expansion signal is passed through a two-register synchronizer. This
 protects the IQ logic from metastability, although capture of a truly
@@ -181,7 +186,7 @@ frequency reference defined by the RedPitaya, the IQ module contains the
 frequency comparator block. This is how you set it up. You have to feed
 the output of this module through a PID block to send it to the analog
 output. As you will see, if your feedback is not already enabled when
-you turn on the module, its integrator will rapidly saturate (-585 is
+you turn on the module, its integrator will rapidly saturate (-1 is
 the maximum value here, while a value of the order of 1e-3 indicates a
 reasonable frequency lock).
 
@@ -289,8 +294,6 @@ class Iq(FilterModule):
         "input",
         "acbandwidth",
         "frequency",
-        "trigger_source",
-        "trigger_pin",
         "bandwidth",
         "quadrature_factor",
         "output_signal",
@@ -415,7 +418,7 @@ class Iq(FilterModule):
     pfd_integral = FloatRegister(
         0x150,
         bits=_SIGNALBITS,
-        norm=_SIGNALBITS,
+        norm=2**13,
         doc="value of the pfd integral [volts]",
     )
     cordic_phase = CordicPhaseRegister(
@@ -483,43 +486,18 @@ class Iq(FilterModule):
     _VCO_BITS = IntRegister(0x23C)
     vco_abi_version = IntRegister(0x240)
 
-    _trigger_sources = sorted_dict(immediately=0, external=1)
-    trigger_sources = _trigger_sources.keys()
-    trigger_source = SelectRegister(
-        0x154,
-        options=_trigger_sources,
-        default="immediately",
-        doc=("Start the local oscillator immediately, or arm it for a rising edge on trigger_pin."),
-    )
-
-    _trigger_pins = sorted_dict(
-        **{
-            **{f"P{index}": index for index in range(8)},
-            **{f"N{index}": index + 8 for index in range(8)},
-        }
-    )
-    trigger_pins = _trigger_pins.keys()
-    trigger_pin = SelectRegister(
-        0x158,
-        options=_trigger_pins,
-        default="P0",
-        doc=(
-            "Expansion connector input used by the external IQ trigger. "
-            "Configure the corresponding HK expansion pin as an input."
-        ),
-    )
-
-    def arm_trigger(self):
-        """Rearm this IQ when it uses an external trigger source."""
-        self.trigger_source = self.trigger_source
-
     _g1 = GainRegister(0x110, bits=_GAINBITS, norm=2**_SHIFTBITS, doc="gain1 of iq module [volts]")
 
     _g2 = GainRegister(0x114, bits=_GAINBITS, norm=2**_SHIFTBITS, doc="gain2 of iq module [volts]")
+    # the FPGA only uses the 14 upper bits of this register: with steps of 1 LSB
+    # of the output, the amplitude read back is the one of the output, by which
+    # the network analyzer divides
     amplitude = GainRegister(
         0x114,
         bits=_GAINBITS,
         norm=2 ** (_GAINBITS - 1),
+        increment=2.0 ** (1 - _SIGNALBITS),
+        max=1 - 2.0 ** (1 - _SIGNALBITS),
         doc="amplitude of coherent modulation [volts]",
     )
 
@@ -565,6 +543,9 @@ class Iq(FilterModule):
         This establishes a zero phase offset between the outputs of all iq
         modules with commensurate frequencies. This function must be called
         after having set the last iq frequency in order to be effective.
+
+        The iq modules that wait for a trigger or were started by one (see
+        :attr:`trigger_channel`) are not affected.
         """
         self._synchronize(modules=["iq0", "iq1", "iq2"])
         self._logger.debug("All IQ modules synchronized!")
@@ -575,8 +556,12 @@ class Iq(FilterModule):
         """
         Sets up an iq demodulator, refer to the drawing in the GUI for an explanation of the IQ
         layout. (just setting the attributes is OK).
+
+        If a trigger starts the module, it stops and waits for the next one.
         """
         self.synchronize_iqs()
+        if self.trigger_channel is not None:
+            self.trigger_channel.arm()
 
     _na_averages = IntRegister(0x130, doc="number of cycles to perform na-averaging over")
     _na_sleepcycles = IntRegister(0x134, doc="number of cycles to wait before starting to average")

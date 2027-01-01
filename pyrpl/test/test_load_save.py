@@ -6,7 +6,7 @@ from copy import deepcopy
 import pytest
 
 from pyrpl.async_utils import sleep
-from pyrpl.attributes import SelectProperty
+from pyrpl.attributes import ModuleAttribute, SelectProperty
 from pyrpl.hardware_modules.iir import IIR
 from pyrpl.software_modules import Lockbox, SpectrumAnalyzer
 from pyrpl.software_modules.module_managers import ModuleManager
@@ -57,6 +57,15 @@ def scramble_values(
         else:
             val = getattr(mod, attr)
         desc = getattr(mod.__class__, attr)
+        if isinstance(desc, ModuleAttribute):  # e.g. the channels of the trigger module
+            if val.owner is None:  # loading a state does not change a reserved module
+                with mod.do_setup:  # nor the modules that a channel controls
+                    scramble_values(
+                        val, str_val, num_val, bool_val, list_val, option_index, list_length
+                    )
+            attr_names.append(attr)
+            attr_vals.append(val.setup_attributes)
+            continue
         if isinstance(desc, SelectProperty):
             val = list(desc.options(mod).keys())[option_index % len(desc.options(mod))]
         elif isinstance(val, str):  # used to be basestring
@@ -154,6 +163,8 @@ class TestLoadSave(TestPyrpl):
                         pass
                     elif attr == "sequence":
                         assert len(getattr(mod, attr)) == len(attr_val), "sequence"
+                    elif attr in mod._module_attributes:
+                        assert getattr(mod, attr).setup_attributes == attr_val, (mod, attr)
                     else:
                         assert getattr(mod, attr) == attr_val, (
                             mod,

@@ -1,0 +1,31 @@
+Last build of the FPGA profile "no_iir"
+
+Date      2026-12-30 15:09, Vivado 2024.2
+SHA-256   08d70fc9f8ee4667cfaebacdb16a736f41102a000896e0d276f05c247e81c3a1
+Timing    all constraints are met
+
+Timing margin                    worst (ns)  violations (ns)  failing endpoints
+Setup                                 0.171            0.000          0 / 28950
+Hold                                  0.028            0.000          0 / 28950
+Pulse width                           1.000            0.000          0 / 10719
+
+Worst margin by clock                   MHz       setup (ns)          hold (ns)
+pll_adc_clk                             125            0.215              0.028
+pll_dac_clk_1x                          125            0.283              0.168
+pll_pwm_clk                             250            0.426              0.141
+clk_fpga_3                              200            0.171              0.076
+pll_adc_clk > pll_dac_clk_1x                           2.358              0.503
+pll_adc_clk > pll_pwm_clk                              0.676              0.131
+
+Worst paths
+Setup  from i_ps/system_i/system_i/xadc/inst/AXI_LITE_IPIF_I/I_SLAVE_ATTACHMENT/INCLUDE_DPHASE_TIMER.dpto_cnt_reg[6]/C
+       to   i_ps/system_i/system_i/axi_protocol_converter_0/inst/gen_axilite.gen_b2s_conv.axilite_b2s/RD.ar_channel_0/cmd_translator_0/incr_cmd_0/axaddr_incr_reg[9]/D
+Hold   from i_dsp/genblk6[7].iq_2_outputs/na_sleepcycles_reg[10]/C
+       to   i_dsp/genblk6[7].iq_2_outputs/na_sleep_remaining_reg[10]/D
+
+Resources                              used        available           used (%)
+Slices                                 4093             4400               93.0
+LUTs                                  14275            17600               81.1
+Registers                             10507            35200               29.9
+Block RAMs                               34               60               56.7
+DSPs                                     33               80               41.3

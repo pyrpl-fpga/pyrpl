@@ -146,7 +146,7 @@ list of modules:
 
     r.iir #"infinite impulse response" filter module that can realize complex transfer functions
 
-    r.trig #trigger module, to timestamp events or trigger other modules
+    r.trig #trigger module, to start and stop the other modules, or timestamp events
     r.pwm0 #slow analog outputs (pulse-width modulated) of the extension connector
     r.pwm1
 
@@ -172,6 +172,11 @@ Oscilloscope
 ~~~~~~~~~~~~
 
 .. automodule:: pyrpl.hardware_modules.scope
+
+Trigger module
+~~~~~~~~~~~~~~
+
+.. automodule:: pyrpl.hardware_modules.trig
 
 
 PID module

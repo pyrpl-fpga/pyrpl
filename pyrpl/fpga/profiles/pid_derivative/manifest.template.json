@@ -2,7 +2,7 @@
   "id": "pid_derivative",
   "description": "Experimental full-featured PID profile with input filters and band-limited derivatives",
   "abi_version": 1,
-  "capabilities": ["iq", "pid", "pid_derivative", "pid_input_filters", "three_pids", "pwm"],
+  "capabilities": ["asg_advanced_trigger", "iq", "pid", "pid_anti_windup", "pid_derivative", "pid_input_filters", "three_pids", "trigger_channels", "pwm"],
   "hardware_modules": [
     "HK", "AMS", "Scope", "Sampler", "Asg0", "Asg1",
     "Pwm", "Pwm", "Iq", "Iq", "Iq", "Pid", "Pid", "Pid", "Trig"

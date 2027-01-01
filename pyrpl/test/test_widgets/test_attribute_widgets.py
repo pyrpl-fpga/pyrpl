@@ -47,6 +47,14 @@ class TestAttributeWidgets(TestPyrpl):
 
     _TEST_SPINBOX_BUTTON_DOWN_TIME = 0.05
 
+    # Fields that the widget greys out in some modes, and the settings that
+    # enable them: a disabled field ignores the keyboard.
+    _ENABLING_SETTINGS = {
+        "signalplotter.duration": {"mode": "continuous"},
+        "signalplotter.points": {"mode": "triggered"},
+        "signalplotter.trigger_delay": {"mode": "triggered"},
+    }
+
     def assert_spin_box(self, mod, widget, name, aw):
         print(f"Testing spinbox widget for {mod.name}.{name}...")
         # make sure the module is not reserved by some other module
@@ -63,8 +71,13 @@ class TestAttributeWidgets(TestPyrpl):
             # integrator so the hardware cannot modify ival between the model
             # assignment and the widget comparison.
             mod.i = 0
+        fullname = f"{mod.name}.{name}"
+        enabling_settings = self._ENABLING_SETTINGS.get(fullname, {})
+        original_settings = {key: getattr(mod, key) for key in enabling_settings}
 
         try:
+            for key, value in enabling_settings.items():
+                setattr(mod, key, value)
             # set attribute in the middle between minimum and maximum
             maximum = aw.widget.maximum if np.isfinite(aw.widget.maximum) else 10000000
             minimum = aw.widget.minimum if np.isfinite(aw.widget.minimum) else -10000000
@@ -76,11 +89,11 @@ class TestAttributeWidgets(TestPyrpl):
             assert abs(w_value - m_value) / norm < 0.001, (w_value, m_value, mod.name, name)
 
             # some widgets are disabled by default and must be skipped
-            fullname = f"{mod.name}.{name}"
             exclude = ["spectrumanalyzer.center"]
             if fullname in exclude:
                 print(f"Widget {mod.name}.{name} was not enabled and cannot be tested...")
                 return
+            assert aw.isEnabled(), f"{fullname} is disabled: it ignores the keyboard"
 
             # go up
             QtTest.QTest.keyPress(aw, QtCore.Qt.Key_Up)
@@ -100,6 +113,8 @@ class TestAttributeWidgets(TestPyrpl):
         finally:
             # Always restore hardware state, including when a subtest fails.
             setattr(mod, name, original_m_value)
+            for key, value in original_settings.items():
+                setattr(mod, key, value)
             if original_i is not None:
                 mod.i = original_i
             if owner is not None:

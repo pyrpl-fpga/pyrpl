@@ -3,6 +3,7 @@
   "description": "Three-IQ profile with standalone and IQ0/IQ1 CORDICs plus VCO control",
   "abi_version": 1,
   "capabilities": [
+    "asg_advanced_trigger",
     "cordic",
     "cordic_iq_pair",
     "iq_cordic",
@@ -10,7 +11,9 @@
     "iq",
     "iq_vco",
     "pid",
+    "pid_anti_windup",
     "three_pids",
+    "trigger_channels",
     "pwm"
   ],
   "hardware_modules": [
@@ -88,7 +91,7 @@
   },
   "bitstream": {
     "filename": "red_pitaya.bin",
-    "sha256": "7a4685619ebc491955814a09d4428d95bd8cbacd4d70e0bee90387ccbfc8aa49"
+    "sha256": "2416b6fffc19eaeb08e9223f86711a6c24ca97cf07f1c2f464cdb4aebd085260"
   },
   "dtbo": {
     "filename": "red_pitaya.dtbo",

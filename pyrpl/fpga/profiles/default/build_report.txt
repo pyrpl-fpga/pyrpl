@@ -1,0 +1,31 @@
+Last build of the FPGA profile "default"
+
+Date      2026-12-30 15:13, Vivado 2024.2
+SHA-256   48190a48564ba27f6a44cd96308d2ef1d6498c589f175032b6d38963cb646ca1
+Timing    all constraints are met
+
+Timing margin                    worst (ns)  violations (ns)  failing endpoints
+Setup                                 0.153            0.000          0 / 31446
+Hold                                  0.036            0.000          0 / 31446
+Pulse width                           1.000            0.000          0 / 11402
+
+Worst margin by clock                   MHz       setup (ns)          hold (ns)
+pll_adc_clk                             125            0.153              0.036
+pll_dac_clk_1x                          125            0.598              0.261
+pll_pwm_clk                             250            0.202              0.077
+clk_fpga_3                              200            0.257              0.053
+pll_adc_clk > pll_dac_clk_1x                           2.458              0.378
+pll_adc_clk > pll_pwm_clk                              0.575              0.134
+
+Worst paths
+Setup  from i_dsp/genblk6[7].iq_2_outputs/quadrature_filter_reg[6]/C
+       to   i_dsp/genblk6[7].iq_2_outputs/iq_i_sum_reg[61]/D
+Hold   from i_dsp/genblk6[7].iq_2_outputs/inputfilter/genblk2[0].lpf/y_reg[13]/C
+       to   i_dsp/genblk6[7].iq_2_outputs/inputfilter/genblk2[0].lpf/y_reg[16]/D
+
+Resources                              used        available           used (%)
+Slices                                 4076             4400               92.6
+LUTs                                  13488            17600               76.6
+Registers                             11177            35200               31.8
+Block RAMs                               34               60               56.7
+DSPs                                     41               80               51.3
