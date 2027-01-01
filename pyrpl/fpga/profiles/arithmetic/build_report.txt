@@ -1,31 +1,31 @@
 Last build of the FPGA profile "arithmetic"
 
-Date      2026-12-30 15:42, Vivado 2024.2
-SHA-256   998837dd9ecbb2574c24cdccae9748fbfad000c00bacce82ef238dcdb1c5e09c
+Date      2027-01-01 14:36, Vivado 2024.2
+SHA-256   7a9954326473a79121400c3b10ed64c9c6d9115248362dde2c5ded1c9d7f74b2
 Timing    all constraints are met
 
 Timing margin                    worst (ns)  violations (ns)  failing endpoints
-Setup                                 0.079            0.000          0 / 30640
-Hold                                  0.031            0.000          0 / 30640
-Pulse width                           1.000            0.000          0 / 11316
+Setup                                 0.193            0.000          0 / 30392
+Hold                                  0.046            0.000          0 / 30392
+Pulse width                           1.000            0.000          0 / 11206
 
 Worst margin by clock                   MHz       setup (ns)          hold (ns)
-pll_adc_clk                             125            0.079              0.031
-pll_dac_clk_1x                          125            0.612              0.257
-pll_pwm_clk                             250            0.243              0.079
-clk_fpga_3                              200            0.105              0.113
-pll_adc_clk > pll_dac_clk_1x                           2.152              0.263
-pll_adc_clk > pll_pwm_clk                              0.644              0.128
+pll_adc_clk                             125            0.211              0.056
+pll_dac_clk_1x                          125            0.572              0.260
+pll_pwm_clk                             250            0.193              0.048
+clk_fpga_3                              200            0.204              0.046
+pll_adc_clk > pll_dac_clk_1x                           1.936              0.455
+pll_adc_clk > pll_pwm_clk                              0.639              0.131
 
 Worst paths
-Setup  from i_dsp/genblk6[7].iq_2_outputs/quadrature_filter_reg[14]/C
-       to   i_dsp/genblk6[7].iq_2_outputs/iq_q_sum_reg[61]/D
-Hold   from i_dsp/genblk2[0].i_pid/set_kp_reg[21]/C
-       to   i_dsp/genblk2[0].i_pid/rdata_reg[21]/D
+Setup  from pwm_rstn_reg[3]/C
+       to   pwm[3]/pwm_o_reg/R
+Hold   from i_ps/system_i/system_i/axi_protocol_converter_0/inst/gen_axilite.gen_b2s_conv.axilite_b2s/WR.aw_channel_0/s_awid_r_reg[3]/C
+       to   i_ps/system_i/system_i/axi_protocol_converter_0/inst/gen_axilite.gen_b2s_conv.axilite_b2s/WR.b_channel_0/bid_fifo_0/memory_reg[3][11]_srl4/D
 
 Resources                              used        available           used (%)
-Slices                                 4205             4400               95.6
-LUTs                                  14716            17600               83.6
-Registers                             11083            35200               31.5
+Slices                                 4184             4400               95.1
+LUTs                                  14610            17600               83.0
+Registers                             10973            35200               31.2
 Block RAMs                               34               60               56.7
 DSPs                                     42               80               52.5

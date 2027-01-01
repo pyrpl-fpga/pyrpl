@@ -159,6 +159,30 @@ class TestPidNaIq(TestPyrpl):
         finally:
             na._iq = original_iq
 
+    @pytest.mark.parametrize("amplitude, tolerance", [(0.01, 0.004), (0.0035, 0.01)])
+    def test_na_low_amplitude(self, amplitude, tolerance):
+        """A scan does not depend on the amplitude, even if the latter is not a
+        whole number of LSBs: 0.01 V is 81.92 LSBs, and 0.0035 V 28.67 LSBs."""
+        na = self.na
+        na.setup(
+            start_freq=10e3,
+            stop_freq=1e6,
+            points=11,
+            rbw=1000,
+            average_per_point=1,
+            trace_average=1,
+            input=na.iq,
+            output_direct="off",
+            acbandwidth=100,
+            logscale=True,
+        )
+        scans = []
+        for value in (0.5, amplitude):
+            na.amplitude = value
+            scans.append(np.array(na.single()))
+        reference, data = scans
+        assert np.max(np.abs(data / reference - 1)) < tolerance
+
     @pytest.mark.requires_fpga("pid_input_filters")
     def test_inputfilter(self):
         """

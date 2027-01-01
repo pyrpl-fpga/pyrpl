@@ -489,10 +489,15 @@ class Iq(FilterModule):
     _g1 = GainRegister(0x110, bits=_GAINBITS, norm=2**_SHIFTBITS, doc="gain1 of iq module [volts]")
 
     _g2 = GainRegister(0x114, bits=_GAINBITS, norm=2**_SHIFTBITS, doc="gain2 of iq module [volts]")
+    # the FPGA only uses the 14 upper bits of this register: with steps of 1 LSB
+    # of the output, the amplitude read back is the one of the output, by which
+    # the network analyzer divides
     amplitude = GainRegister(
         0x114,
         bits=_GAINBITS,
         norm=2 ** (_GAINBITS - 1),
+        increment=2.0 ** (1 - _SIGNALBITS),
+        max=1 - 2.0 ** (1 - _SIGNALBITS),
         doc="amplitude of coherent modulation [volts]",
     )
 

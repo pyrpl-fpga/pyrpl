@@ -80,7 +80,7 @@
   },
   "bitstream": {
     "filename": "red_pitaya.bin",
-    "sha256": "998837dd9ecbb2574c24cdccae9748fbfad000c00bacce82ef238dcdb1c5e09c"
+    "sha256": "7a9954326473a79121400c3b10ed64c9c6d9115248362dde2c5ded1c9d7f74b2"
   },
   "dtbo": {
     "filename": "red_pitaya.dtbo",

@@ -115,9 +115,11 @@ band-limited derivative on all three PIDs without restoring their input
 prefilters. Its modes are `polynomial` (`a*input**p + b*input_b**q`, with each
 exponent selectable as 1 or 2), `product` (`a*input*input_b`), and `ratio`
 (`a*input/input_b`). Inputs use normalized signed values and coefficients are
-signed Q8.16. Polynomial/product results take four FPGA cycles; the fully
-pipelined divider accepts a new sample every cycle and has sixteen cycles of
-latency. `denominator_min` protects division near zero, saturating nonzero
+signed Q8.16. Polynomial/product results take five FPGA cycles, whatever the
+exponents: all the terms come from the same sample. Squares and products are
+rounded to 1/16 LSB before the coefficient. The fully pipelined divider accepts
+a new sample every cycle and has seventeen cycles of latency. `denominator_min`
+protects division near zero, saturating nonzero
 results and setting `denominator_too_small`. Each input can be delayed by zero
 through seven cycles, which is useful when combining a direct signal with a
 PID-processed copy.
@@ -255,8 +257,10 @@ cd pyrpl\fpga
 run_arithmetic_tb.bat
 ```
 
-It checks polynomial, product, ratio, and protected divide-by-zero behavior.
-Success is reported as `ARITHMETIC_TEST_PASS`.
+It checks polynomial, product, ratio, and protected divide-by-zero behavior,
+then compares each output sample with a reference, with new random inputs at each
+clock: results and latencies must be exact. Success is reported as
+`ARITHMETIC_TEST_PASS`.
 
 The trigger channels are tested with the ASGs and the scope connected as in
 `red_pitaya_top.v`:

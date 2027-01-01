@@ -227,6 +227,10 @@ Software
 - lockbox: removing an input, or closing the tab of an output, asks for a
   confirmation
 - network analyzer: the example of its documentation works (issue #435)
+- IQ modules: ``amplitude`` is rounded to the resolution of the outputs (1 LSB,
+  0.12 mV), and reads the amplitude that is really output. The FPGA rounded it
+  down, while the network analyzer divided by the requested value: a scan at
+  0.01 V was 1.2 % too low
 - network analyzer: ``unwrap_phase`` unwraps the plotted and exported phase
   along the sweep, so that it continues beyond +-180 deg instead of jumping
   by 360 deg

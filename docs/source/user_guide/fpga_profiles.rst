@@ -90,9 +90,9 @@ Three operations are available::
 Signals use normalized FPGA units and outputs saturate to the signed 14-bit
 range. Set ``denominator_min`` to the smallest accepted denominator magnitude.
 A smaller denominator saturates a nonzero ratio result and sets the read-only
-``denominator_too_small`` status. Polynomial and product operations have four
-cycles of latency. The divider accepts one input sample on every FPGA clock and
-has sixteen cycles of latency.
+``denominator_too_small`` status. Polynomial and product operations have five
+cycles of latency, whatever the exponents. The divider accepts one input sample
+on every FPGA clock and has seventeen cycles of latency.
 
 ``input_delay_a`` and ``input_delay_b`` add zero through seven cycles of delay.
 For an approximate implementation of ``a*x + b*x**2 + c*x'``, configure a PID
